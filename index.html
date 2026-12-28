@@ -21,7 +21,6 @@
       padding: 0;
       min-height: 100vh;
     }
-    /* Custom scrollbar */
     ::-webkit-scrollbar {
       width: 8px;
       height: 8px;
@@ -36,7 +35,6 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #475569;
     }
-    /* Hex hover & transitions */
     .hex-group {
       cursor: pointer;
       transition: transform 0.12s ease, filter 0.12s ease;
@@ -55,24 +53,23 @@
 </head>
 <body class="bg-[#131926] text-slate-100 min-h-screen flex flex-col">
 
-  <!-- Główny kontener aplikacji -->
   <div id="app" class="w-full max-w-4xl mx-auto px-4 py-6 flex flex-col items-center">
-    <!-- Zawartość renderowana dynamicznie przez JS -->
     <div class="text-slate-400 text-sm py-12">Ładowanie gry Ostoja — Siedlisko...</div>
   </div>
 
-  <!-- Własny toast / komunikat (bez alert/confirm) -->
   <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
-
-  <!-- Modal końca gry -->
   <div id="modal-container" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"></div>
 
   <script type="module">
-    // =========================================================================
-    // 1. KONFIGURACJA FIREBASE I STAN UWIERZYTELNIANIA
-    // =========================================================================
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'ostoja-siedlisko-app';
-    let firebaseConfig = null;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'siedlisko-5821c';
+    let firebaseConfig = {
+      apiKey: "AIzaSyAKeBz_u096dRb7kF7lZQN2FIZ0vzLg67I",
+      authDomain: "siedlisko-5821c.firebaseapp.com",
+      projectId: "siedlisko-5821c",
+      storageBucket: "siedlisko-5821c.firebasestorage.app",
+      messagingSenderId: "345486720713",
+      appId: "1:345486720713:web:7ae705da5237eec5235718"
+    };
     try {
       if (typeof __firebase_config !== 'undefined' && __firebase_config) {
         firebaseConfig = typeof __firebase_config === 'string'
@@ -97,10 +94,6 @@
     let localStorageListener = null;
 
     const LOCAL_ROOM_PREFIX = 'ostoja_local_room_';
-
-    function isLocalRoomMode() {
-      return ui.mode === 'online' && ui.connectionType === 'local';
-    }
 
     function saveLocalRoom(code, state) {
       try {
@@ -163,255 +156,102 @@
       }
     }
 
-    // =========================================================================
-    // 2. DEFINICJE ŻETONÓW, PLANSZY I KART ZWIERZĄT
-    // =========================================================================
-    const TOKEN_TYPES = {
-      water:    { id: 'water',    label: 'Woda',    icon: '💧', fill: '#7dd3fc', dark: '#0284c7', border: '#38bdf8' },
-      tree:     { id: 'tree',     label: 'Las',     icon: '🌿', fill: '#4ade80', dark: '#15803d', border: '#22c55e' },
-      mountain: { id: 'mountain', label: 'Góry',    icon: '⛰️', fill: '#cbd5e1', dark: '#475569', border: '#94a3b8' },
-      field:    { id: 'field',    label: 'Pole',    icon: '🌾', fill: '#fde047', dark: '#a16207', border: '#eab308' },
-      building: { id: 'building', label: 'Budynek', icon: '🧱', fill: '#fb923c', dark: '#9a3412', border: '#ea580c' },
-      trunk:    { id: 'trunk',    label: 'Pień',    icon: '🪵', fill: '#b45309', dark: '#78350f', border: '#d97706' }
-    };
-
-    const TOKEN_POOL = [
-      'water', 'water', 'water', 'water',
-      'tree', 'tree', 'tree', 'tree',
-      'mountain', 'mountain', 'mountain',
-      'field', 'field', 'field',
-      'building', 'building',
-      'trunk', 'trunk', 'trunk'
+    // Strona A: 5 kolumn i po kolei rzędy 5, 4, 5, 4, 5
+    const BOARD_COORDS_A = [
+      [0,0],[0,1],[0,2],[0,3],[0,4],
+      [1,0],[1,1],[1,2],[1,3],
+      [2,0],[2,1],[2,2],[2,3],[2,4],
+      [3,0],[3,1],[3,2],[3,3],
+      [4,0],[4,1],[4,2],[4,3],[4,4]
     ];
 
-    // Siatka 5 kolumn: 5-4-5-4-5 = 23 heksy (flat-top, staggered vertical columns)
-    const COL_COUNTS = [5, 4, 5, 4, 5];
+    // Strona B (Wyspy): 7 kolumn i po kolei rzędy 4, 3, 4, 3, 4, 3, 4
+    const BOARD_COORDS_B = [
+      [0,0],[0,1],[0,2],[0,3],
+      [1,0],[1,1],[1,2],
+      [2,0],[2,1],[2,2],[2,3],
+      [3,0],[3,1],[3,2],
+      [4,0],[4,1],[4,2],[4,3],
+      [5,0],[5,1],[5,2],
+      [6,0],[6,1],[6,2],[6,3]
+    ];
 
-    function createEmptyBoard() {
+    function getBoardCoords(boardSide = 'A') {
+      return boardSide === 'B' ? BOARD_COORDS_B : BOARD_COORDS_A;
+    }
+
+    function createEmptyBoard(boardSide = 'A') {
+      const coords = getBoardCoords(boardSide);
       const cells = {};
-      COL_COUNTS.forEach((count, col) => {
-        for (let row = 0; row < count; row++) {
-          const key = `${col}_${row}`;
-          cells[key] = {
-            col,
-            row,
-            type: null,      // 'water' | 'tree' | 'mountain' | 'field' | 'building' | 'trunk'
-            height: 0,       // wysokość stosu (1..3)
-            stack: [],       // historia żetonów np. ['trunk', 'tree']
-            hasAnimal: false,
-            animalEmoji: null,
-            animalCardId: null
-          };
-        }
-      });
+      for (const [col, row] of coords) {
+        const key = `${col}_${row}`;
+        cells[key] = {
+          col,
+          row,
+          type: null,
+          height: 0,
+          stack: [],
+          hasAnimal: false,
+          animalEmoji: null,
+          animalCardId: null
+        };
+      }
       return cells;
     }
 
-    // Sąsiedzi dla siatki flat-top z przesuniętymi kolumnami nieparzystymi w dół
-    function getHexNeighbors(col, row) {
+    function getHexNeighbors(col, row, boardSide = 'A') {
+      const coords = getBoardCoords(boardSide);
+      const validSet = new Set(coords.map(([c, r]) => `${c}_${r}`));
       const isOdd = col % 2 === 1;
       const deltas = isOdd
         ? [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]]
         : [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]];
       const res = [];
       for (const [dc, dr] of deltas) {
-        const nc = col + dc;
-        const nr = row + dr;
-        if (nc >= 0 && nc < COL_COUNTS.length && nr >= 0 && nr < COL_COUNTS[nc]) {
-          res.push(`${nc}_${nr}`);
-        }
+        const key = `${col + dc}_${row + dr}`;
+        if (validSet.has(key)) res.push(key);
       }
       return res;
     }
 
-    // Katalog kart zwierząt (po polsku, w stylu Siedliska)
-    // Pole z `cube: true` oznacza miejsce, gdzie należy położyć kostkę zwierzęcia.
+    const TOKEN_TYPES = {
+      water: { label: 'Woda', icon: '💧', fill: '#0ea5e9', border: '#38bdf8' },
+      mountain: { label: 'Góra', icon: '⛰️', fill: '#64748b', border: '#94a3b8' },
+      trunk: { label: 'Pień', icon: '🪵', fill: '#92400e', border: '#b45309' },
+      tree: { label: 'Drzewo', icon: '🌲', fill: '#16a34a', border: '#4ade80' },
+      field: { label: 'Równina', icon: '🌾', fill: '#eab308', border: '#facc15' },
+      building: { label: 'Budynek', icon: '🏠', fill: '#dc2626', border: '#f87171' }
+    };
+
+    const TOKEN_POOL = [
+      ...Array(23).fill('water'),
+      ...Array(23).fill('mountain'),
+      ...Array(21).fill('trunk'),
+      ...Array(19).fill('tree'),
+      ...Array(19).fill('field'),
+      ...Array(15).fill('building')
+    ];
+
     const ANIMAL_CARDS = [
-      {
-        id: 'sowa',
-        name: 'Sowa',
-        emoji: '🦉',
-        points: [9, 19],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'building', h: 2, cube: true },
-          { dc: 0, dr: 1, type: 'tree', h: 2 }
-        ]
-      },
-      {
-        id: 'niedzwiedz',
-        name: 'Niedźwiedź',
-        emoji: '🐻',
-        points: [6, 13],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'water', h: 1 },
-          { dc: 0, dr: 1, type: 'tree', h: 1, cube: true },
-          { dc: 1, dr: 1, type: 'mountain', h: 1 }
-        ]
-      },
-      {
-        id: 'jez',
-        name: 'Jeż',
-        emoji: '🦔',
-        points: [5, 11],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'tree', h: 1 },
-          { dc: 0, dr: 1, type: 'field', h: 1, cube: true },
-          { dc: 1, dr: 1, type: 'building', h: 1 }
-        ]
-      },
-      {
-        id: 'los',
-        name: 'Łoś',
-        emoji: '🫎',
-        points: [7, 15],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'water', h: 1 },
-          { dc: 0, dr: 1, type: 'field', h: 1, cube: true },
-          { dc: 1, dr: 0, type: 'tree', h: 1 }
-        ]
-      },
-      {
-        id: 'kozica',
-        name: 'Kozica',
-        emoji: '🐐',
-        points: [5, 11],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'mountain', h: 2, cube: true },
-          { dc: 1, dr: 0, type: 'mountain', h: 1 }
-        ]
-      },
-      {
-        id: 'lis',
-        name: 'Lis',
-        emoji: '🦊',
-        points: [6, 12],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'field', h: 1, cube: true },
-          { dc: 1, dr: 0, type: 'field', h: 1 },
-          { dc: 0, dr: 1, type: 'tree', h: 1 }
-        ]
-      },
-      {
-        id: 'bobr',
-        name: 'Bóbr',
-        emoji: '🦫',
-        points: [8, 16],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'water', h: 1 },
-          { dc: 0, dr: 1, type: 'trunk', h: 1, cube: true },
-          { dc: 1, dr: 0, type: 'water', h: 1 }
-        ]
-      },
-      {
-        id: 'dzieciol',
-        name: 'Dzięcioł',
-        emoji: '🐦',
-        points: [7, 14],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'tree', h: 2, cube: true },
-          { dc: 1, dr: 0, type: 'tree', h: 1 }
-        ]
-      },
-      {
-        id: 'wilk',
-        name: 'Wilk',
-        emoji: '🐺',
-        points: [9, 18],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'mountain', h: 2, cube: true },
-          { dc: 0, dr: 1, type: 'tree', h: 1 },
-          { dc: 1, dr: 0, type: 'mountain', h: 1 }
-        ]
-      },
-      {
-        id: 'kaczka',
-        name: 'Kaczka',
-        emoji: '🦆',
-        points: [4, 9],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'water', h: 1, cube: true },
-          { dc: 1, dr: 0, type: 'water', h: 1 }
-        ]
-      },
-      {
-        id: 'wiewiorka',
-        name: 'Wiewiórka',
-        emoji: '🐿️',
-        points: [5, 10],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'tree', h: 2, cube: true },
-          { dc: 0, dr: 1, type: 'trunk', h: 1 }
-        ]
-      },
-      {
-        id: 'zaba',
-        name: 'Żaba',
-        emoji: '🐸',
-        points: [4, 8],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'water', h: 1, cube: true },
-          { dc: 0, dr: 1, type: 'field', h: 1 }
-        ]
-      },
-      {
-        id: 'dzik',
-        name: 'Dzik',
-        emoji: '🐗',
-        points: [6, 13],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'tree', h: 1, cube: true },
-          { dc: 1, dr: 0, type: 'field', h: 1 },
-          { dc: 0, dr: 1, type: 'trunk', h: 1 }
-        ]
-      },
-      {
-        id: 'orzel',
-        name: 'Orzeł',
-        emoji: '🦅',
-        points: [10, 20],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'mountain', h: 3, cube: true },
-          { dc: 1, dr: 0, type: 'water', h: 1 }
-        ]
-      },
-      {
-        id: 'motyl',
-        name: 'Motyl',
-        emoji: '🦋',
-        points: [5, 11],
-        maxCubes: 2,
-        pattern: [
-          { dc: 0, dr: 0, type: 'field', h: 1, cube: true },
-          { dc: 1, dr: 0, type: 'field', h: 1 },
-          { dc: 1, dr: 1, type: 'water', h: 1 }
-        ]
-      }
+      { id: 'sowa', name: 'Sowa', emoji: '🦉', points: [9, 19], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'building', h: 2, cube: true }, { dc: 0, dr: 1, type: 'tree', h: 2 }] },
+      { id: 'niedzwiedz', name: 'Niedźwiedź', emoji: '🐻', points: [6, 13], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1 }, { dc: 0, dr: 1, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 1, type: 'mountain', h: 1 }] },
+      { id: 'jez', name: 'Jeż', emoji: '🦔', points: [5, 11], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1 }, { dc: 0, dr: 1, type: 'field', h: 1, cube: true }, { dc: 1, dr: 1, type: 'building', h: 1 }] },
+      { id: 'los', name: 'Łoś', emoji: '🫎', points: [7, 15], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1 }, { dc: 0, dr: 1, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
+      { id: 'kozica', name: 'Kozica', emoji: '🐐', points: [5, 11], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 2, cube: true }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
+      { id: 'lis', name: 'Lis', emoji: '🦊', points: [6, 12], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }, { dc: 0, dr: 1, type: 'tree', h: 1 }] },
+      { id: 'bobr', name: 'Bóbr', emoji: '🦫', points: [8, 16], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1 }, { dc: 0, dr: 1, type: 'trunk', h: 1, cube: true }, { dc: 1, dr: 0, type: 'water', h: 1 }] },
+      { id: 'dzieciol', name: 'Dzięcioł', emoji: '🐦', points: [7, 14], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
+      { id: 'wilk', name: 'Wilk', emoji: '🐺', points: [9, 18], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 2, cube: true }, { dc: 0, dr: 1, type: 'tree', h: 1 }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
+      { id: 'kaczka', name: 'Kaczka', emoji: '🦆', points: [4, 9], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'water', h: 1 }] },
+      { id: 'wiewiorka', name: 'Wiewiórka', emoji: '🐿️', points: [5, 10], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: 0, dr: 1, type: 'trunk', h: 1 }] },
+      { id: 'zaba', name: 'Żaba', emoji: '🐸', points: [4, 8], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 0, dr: 1, type: 'field', h: 1 }] },
+      { id: 'dzik', name: 'Dzik', emoji: '🐗', points: [6, 13], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }, { dc: 0, dr: 1, type: 'trunk', h: 1 }] },
+      { id: 'orzel', name: 'Orzeł', emoji: '🦅', points: [10, 20], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 3, cube: true }, { dc: 1, dr: 0, type: 'water', h: 1 }] },
+      { id: 'motyl', name: 'Motyl', emoji: '🦋', points: [5, 11], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }, { dc: 1, dr: 1, type: 'water', h: 1 }] }
     ];
 
     function randomToken() {
       return TOKEN_POOL[Math.floor(Math.random() * TOKEN_POOL.length)];
-    }
-
-    function createTokenGroups(count = 5) {
-      const groups = [];
-      for (let i = 0; i < count; i++) {
-        groups.push([randomToken(), randomToken(), randomToken()]);
-      }
-      return groups;
     }
 
     function shuffle(arr) {
@@ -423,29 +263,13 @@
       return copy;
     }
 
-    // =========================================================================
-    // 3. REGUŁY UKŁADANIA ŻETONÓW, WZORCÓW I PUNKTACJI
-    // =========================================================================
     function canPlaceToken(cell, tokenType) {
-      if (!cell) return false;
-      if (cell.hasAnimal) return false;
-
-      // Puste pole przyjmuje każdy żeton
+      if (!cell || cell.hasAnimal) return false;
       if (!cell.type) return true;
-
-      // Zasady stackowania (Ostoja / Harmonies)
-      if (tokenType === 'mountain' && cell.type === 'mountain' && cell.height < 3) {
-        return true;
-      }
-      if (tokenType === 'tree' && (cell.type === 'trunk' || cell.type === 'tree') && cell.height < 3) {
-        return true;
-      }
-      if (tokenType === 'trunk' && cell.type === 'trunk' && cell.height < 2) {
-        return true;
-      }
-      if (tokenType === 'building' && (cell.type === 'mountain' || cell.type === 'trunk' || cell.type === 'building') && cell.height < 2) {
-        return true;
-      }
+      if (tokenType === 'mountain' && cell.type === 'mountain' && cell.height < 3) return true;
+      if (tokenType === 'tree' && (cell.type === 'trunk' || cell.type === 'tree') && cell.height < 3) return true;
+      if (tokenType === 'trunk' && cell.type === 'trunk' && cell.height < 2) return true;
+      if (tokenType === 'building' && (cell.type === 'mountain' || cell.type === 'trunk' || cell.type === 'building') && cell.height < 2) return true;
       return false;
     }
 
@@ -455,17 +279,14 @@
       cell.stack = [...(cell.stack || []), tokenType];
     }
 
-    // Sprawdza czy w komórce (col, row) można położyć kostkę zwierzęcia dla danej karty
-    function cellMatchesCardPattern(board, card, targetKey) {
+    function cellMatchesCardPattern(board, card, targetKey, boardSide = 'A') {
       const cell = board[targetKey];
       if (!cell || cell.hasAnimal || !cell.type) return false;
-      // Uproszczone, intuicyjne dopasowanie: docelowe pole musi pasować do jednego z typów we wzorcu
-      // oraz w sąsiedztwie (lub na samym polu) znajdują się pozostałe wymagane typy.
       const requiredTypes = card.pattern.map(p => ({ type: p.type, h: p.h || 1 }));
       const matchesTarget = requiredTypes.some(req => cell.type === req.type && cell.height >= req.h);
       if (!matchesTarget) return false;
 
-      const pool = [cell, ...getHexNeighbors(cell.col, cell.row).map(k => board[k]).filter(Boolean)];
+      const pool = [cell, ...getHexNeighbors(cell.col, cell.row, boardSide).map(k => board[k]).filter(Boolean)];
       const usedKeys = new Set();
       for (const req of requiredTypes) {
         const found = pool.find(c => !usedKeys.has(`${c.col}_${c.row}`) && c.type === req.type && c.height >= req.h);
@@ -475,88 +296,187 @@
       return true;
     }
 
-    function calculateScore(playerState) {
+    function scoreRiverSideA(board) {
+      const waterKeys = Object.keys(board).filter(k => board[k]?.type === 'water');
+      if (waterKeys.length === 0) return 0;
+
+      const visited = new Set();
+      const components = [];
+      for (const key of waterKeys) {
+        if (visited.has(key)) continue;
+        const comp = [];
+        const queue = [key];
+        visited.add(key);
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          comp.push(cur);
+          const [c, r] = cur.split('_').map(Number);
+          for (const nk of getHexNeighbors(c, r, 'A')) {
+            if (!visited.has(nk) && board[nk]?.type === 'water') {
+              visited.add(nk);
+              queue.push(nk);
+            }
+          }
+        }
+        components.push(comp);
+      }
+
+      let bestLen = 0;
+      for (const comp of components) {
+        const set = new Set(comp);
+        if (comp.length === 1) {
+          bestLen = Math.max(bestLen, 1);
+          continue;
+        }
+        for (const start of comp) {
+          const dist = new Map([[start, 1]]);
+          const q = [start];
+          while (q.length > 0) {
+            const cur = q.shift();
+            const d = dist.get(cur);
+            if (d > bestLen) bestLen = d;
+            const [c, r] = cur.split('_').map(Number);
+            for (const nk of getHexNeighbors(c, r, 'A')) {
+              if (set.has(nk) && !dist.has(nk)) {
+                dist.set(nk, d + 1);
+                q.push(nk);
+              }
+            }
+          }
+        }
+      }
+
+      const table = [0, 0, 2, 5, 8, 11, 15];
+      if (bestLen <= 6) return table[bestLen] || 0;
+      return 15 + (bestLen - 6) * 4;
+    }
+
+    function scoreIslandsSideB(board) {
+      const visited = new Set();
+      let islands = 0;
+      for (const [key, cell] of Object.entries(board)) {
+        if (!cell || !cell.type || cell.type === 'water' || visited.has(key)) continue;
+        islands++;
+        const q = [key];
+        visited.add(key);
+        while (q.length > 0) {
+          const cur = q.shift();
+          const [c, r] = cur.split('_').map(Number);
+          for (const nk of getHexNeighbors(c, r, 'B')) {
+            const nCell = board[nk];
+            if (nCell && nCell.type && nCell.type !== 'water' && !visited.has(nk)) {
+              visited.add(nk);
+              q.push(nk);
+            }
+          }
+        }
+      }
+      return Math.max(1, islands) * 5;
+    }
+
+    function calculateScore(playerState, boardSide = 'A') {
       const board = playerState.board || {};
       let terrainPts = 0;
-      const cells = Object.values(board);
+      const cells = Object.entries(board);
 
-      for (const c of cells) {
-        if (!c.type) continue;
-        if (c.type === 'water') terrainPts += 2;
-        else if (c.type === 'tree') terrainPts += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
-        else if (c.type === 'mountain') terrainPts += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
-        else if (c.type === 'field') terrainPts += 2;
-        else if (c.type === 'building') {
-          const uniqueNeighbors = new Set(
-            getHexNeighbors(c.col, c.row).map(k => board[k]?.type).filter(Boolean)
-          );
-          terrainPts += uniqueNeighbors.size >= 3 ? 5 : 2;
-        } else if (c.type === 'trunk') terrainPts += 1;
+      terrainPts += boardSide === 'B' ? scoreIslandsSideB(board) : scoreRiverSideA(board);
+
+      for (const [key, c] of cells) {
+        if (!c || !c.type) continue;
+        const [col, row] = key.split('_').map(Number);
+        const neighbors = getHexNeighbors(col, row, boardSide).map(k => board[k]).filter(Boolean);
+
+        if (c.type === 'mountain') {
+          if (neighbors.some(n => n.type === 'mountain')) {
+            terrainPts += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
+          }
+        } else if (c.type === 'tree') {
+          terrainPts += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
+        } else if (c.type === 'building') {
+          const uniqueColors = new Set(neighbors.map(n => n.type).filter(Boolean));
+          if (uniqueColors.size >= 3) terrainPts += 5;
+        }
+      }
+
+      const visitedFields = new Set();
+      for (const [key, c] of cells) {
+        if (!c || c.type !== 'field' || visitedFields.has(key)) continue;
+        const q = [key];
+        visitedFields.add(key);
+        let size = 0;
+        while (q.length > 0) {
+          const cur = q.shift();
+          size++;
+          const [col, row] = cur.split('_').map(Number);
+          for (const nk of getHexNeighbors(col, row, boardSide)) {
+            if (!visitedFields.has(nk) && board[nk]?.type === 'field') {
+              visitedFields.add(nk);
+              q.push(nk);
+            }
+          }
+        }
+        if (size >= 2) terrainPts += 5;
       }
 
       let animalPts = 0;
-      const cards = playerState.animals || [];
-      for (const card of cards) {
+      for (const card of (playerState.animals || [])) {
         const placed = card.cubesPlaced || 0;
-        if (placed >= 2) animalPts += card.points[1];
-        else if (placed === 1) animalPts += card.points[0];
+        if (placed >= (card.maxCubes || 2)) animalPts += card.points[1];
+        else if (placed >= 1) animalPts += card.points[0];
       }
 
       return terrainPts + animalPts;
     }
 
-    function isBoardFull(board) {
-      const empty = Object.values(board).filter(c => !c.type).length;
-      return empty <= 2;
+    function countPlacedAnimals(playerState) {
+      return Object.values(playerState.board || {}).filter(c => c.hasAnimal).length;
     }
 
-    // =========================================================================
-    // 4. LOKALNY STAN APLIKACJI (UI + TRYB BOT / ONLINE)
-    // =========================================================================
+    function isBoardFull(board) {
+      return Object.values(board).filter(c => !c.type).length <= 2;
+    }
+
     let ui = {
-      screen: 'lobby', // 'lobby' | 'game'
-      mode: 'bot',     // 'bot' | 'online'
-      connectionType: 'firebase', // 'firebase' | 'local'
+      screen: 'lobby',
+      mode: 'bot',
+      connectionType: 'firebase',
       roomCode: null,
       playerName: 'Ja',
-      playerIndex: 0,  // 0 lub 1 w trybie online
-      viewingBoardIdx: null, // null = moja plansza, 0/1 = podgląd wybranego gracza
+      playerIndex: 0,
+      viewingBoardIdx: null,
       selectedTokenIdx: 0,
-      activeAnimalCardId: null, // jeśli gracz kliknął swoją kartę, żeby położyć kostkę
-      firebaseReady: false,
-      joinCodeInput: '',
+      activeAnimalCardId: null,
+      botThinking: false,
       nameInput: 'Ja',
-      botThinking: false
+      joinCodeInput: '',
+      boardSide: 'A',
+      firebaseReady: false
     };
 
     let gameState = null;
 
-    function createInitialGameState(p1Name, p2Name, mode, p1Id = 'local-1', p2Id = 'bot-penguin') {
+    function createInitialGameState(p1Name, p2Name, mode, p1Id = 'local-1', p2Id = 'bot-penguin', boardSide = 'A') {
       const deck = shuffle(ANIMAL_CARDS).map(c => ({ ...c, cubesPlaced: 0 }));
+      const bag = shuffle(TOKEN_POOL);
+      const tokenGroups = [];
+      for (let i = 0; i < 5; i++) {
+        tokenGroups.push(bag.splice(0, 3));
+      }
       return {
         mode,
-        status: 'playing', // 'waiting' | 'playing' | 'finished'
-        turnIndex: 0,      // 0 lub 1
+        boardSide,
+        status: 'playing',
+        turnIndex: 0,
         claimedAnimalThisTurn: false,
-        tokenGroups: createTokenGroups(5),
-        placingTokens: [], // żetony wybrane w tej turze, które trzeba położyć
+        bag,
+        bagExhaustedEnd: false,
+        tokenGroups,
+        placingTokens: [],
         availableCards: deck.slice(0, 5),
         cardDeck: deck.slice(5),
         players: [
-          {
-            id: p1Id,
-            name: p1Name || 'Ja',
-            board: createEmptyBoard(),
-            animals: [],
-            score: 0
-          },
-          {
-            id: p2Id,
-            name: p2Name || 'Agent Penguin',
-            board: createEmptyBoard(),
-            animals: [],
-            score: 0
-          }
+          { id: p1Id, name: p1Name || 'Ja', board: createEmptyBoard(boardSide), animals: [], score: 0 },
+          { id: p2Id, name: p2Name || 'Bot', board: createEmptyBoard(boardSide), animals: [], score: 0 }
         ],
         winnerName: null,
         updatedAt: Date.now()
@@ -604,9 +524,6 @@
       render();
     }
 
-    // =========================================================================
-    // 5. OBSŁUGA LOBBY (ONLINE + LOKALNE KARTY + BOT)
-    // =========================================================================
     function startBotGame() {
       ui.mode = 'bot';
       ui.connectionType = 'local';
@@ -615,24 +532,15 @@
       ui.viewingBoardIdx = null;
       ui.selectedTokenIdx = 0;
       ui.activeAnimalCardId = null;
-      gameState = createInitialGameState(ui.playerName, 'Agent Penguin', 'bot', 'local-p1', 'bot-penguin');
+      gameState = createInitialGameState(ui.playerName, 'Bot', 'bot', 'local-p1', 'bot-penguin', ui.boardSide);
       ui.screen = 'game';
       render();
     }
 
     function cleanupRoomListeners() {
-      if (roomUnsubscribe) {
-        roomUnsubscribe();
-        roomUnsubscribe = null;
-      }
-      if (localChannel) {
-        localChannel.close();
-        localChannel = null;
-      }
-      if (localStorageListener) {
-        window.removeEventListener('storage', localStorageListener);
-        localStorageListener = null;
-      }
+      if (roomUnsubscribe) { roomUnsubscribe(); roomUnsubscribe = null; }
+      if (localChannel) { localChannel.close(); localChannel = null; }
+      if (localStorageListener) { window.removeEventListener('storage', localStorageListener); localStorageListener = null; }
     }
 
     function subscribeToLocalRoom(code) {
@@ -661,10 +569,9 @@
       ui.playerName = (ui.nameInput || 'Ja').trim() || 'Ja';
       const code = generateRoomCode(4);
       const myId = (currentUser && currentUser.uid) ? currentUser.uid : ('tab-' + Math.random().toString(36).slice(2, 8));
-      const state = createInitialGameState(ui.playerName, 'Oczekiwanie...', 'online', myId, 'waiting');
+      const state = createInitialGameState(ui.playerName, 'Oczekiwanie...', 'online', myId, 'waiting', ui.boardSide);
       state.status = 'waiting';
 
-      // Próba utworzenia pokoju przez Firebase, z natychmiastowym fallbackiem do trybu lokalnych kart
       if (ui.firebaseReady && db && currentUser) {
         try {
           const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
@@ -685,7 +592,6 @@
         }
       }
 
-      // Fallback: Lokalny multiplayer (BroadcastChannel + localStorage)
       ui.mode = 'online';
       ui.connectionType = 'local';
       ui.roomCode = code;
@@ -708,7 +614,6 @@
       ui.playerName = (ui.nameInput || 'Gracz 2').trim() || 'Gracz 2';
       const myId = (currentUser && currentUser.uid) ? currentUser.uid : ('tab-' + Math.random().toString(36).slice(2, 8));
 
-      // Najpierw sprawdź lokalne pokoje (2. karta przeglądarki)
       const localData = loadLocalRoom(code);
       if (localData) {
         if (localData.status === 'waiting' && localData.players[1].id === 'waiting') {
@@ -732,7 +637,6 @@
         return;
       }
 
-      // W przeciwnym razie sprawdź Firebase
       if (!ui.firebaseReady || !db || !currentUser) {
         showToast(`Nie znaleziono pokoju "${code}".`, 'warn');
         return;
@@ -798,23 +702,19 @@
       render();
     }
 
-    // =========================================================================
-    // 6. AKCJE GRY
-    // =========================================================================
     function pickTokenGroup(groupIdx) {
-      if (!isMyTurn()) {
-        showToast('Poczekaj na swoją turę.', 'warn');
-        return;
-      }
-      if (gameState.placingTokens.length > 0) {
-        showToast('Najpierw połóż wszystkie wybrane żetony.', 'warn');
-        return;
-      }
+      if (!isMyTurn()) return showToast('Poczekaj na swoją turę.', 'warn');
+      if (gameState.placingTokens.length > 0) return showToast('Najpierw połóż wszystkie wybrane żetony.', 'warn');
       const picked = gameState.tokenGroups[groupIdx];
       if (!picked) return;
       gameState.placingTokens = [...picked];
-      // Uzupełnij nową grupę
-      gameState.tokenGroups[groupIdx] = [randomToken(), randomToken(), randomToken()];
+      if (!gameState.bag || gameState.bag.length < 3) {
+        gameState.tokenGroups[groupIdx] = gameState.bag || [];
+        gameState.bag = [];
+        gameState.bagExhaustedEnd = true;
+      } else {
+        gameState.tokenGroups[groupIdx] = gameState.bag.splice(0, 3);
+      }
       ui.selectedTokenIdx = 0;
       ui.activeAnimalCardId = null;
       syncStateToServer();
@@ -827,24 +727,14 @@
     }
 
     function claimAnimalCard(cardIdx) {
-      if (!isMyTurn()) {
-        showToast('Poczekaj na swoją turę.', 'warn');
-        return;
-      }
-      if (gameState.claimedAnimalThisTurn) {
-        showToast('Możesz wziąć tylko 1 kartę zwierzęcia na turę.', 'warn');
-        return;
-      }
+      if (!isMyTurn()) return showToast('Poczekaj na swoją turę.', 'warn');
+      if (gameState.claimedAnimalThisTurn) return showToast('Możesz wziąć tylko 1 kartę zwierzęcia na turę.', 'warn');
       const me = gameState.players[gameState.turnIndex];
-      if (me.animals.length >= 4) {
-        showToast('Masz już maksymalnie 4 karty zwierząt.', 'warn');
-        return;
-      }
+      if (me.animals.length >= 4) return showToast('Masz już maksymalnie 4 karty zwierząt.', 'warn');
       const card = gameState.availableCards[cardIdx];
       if (!card) return;
       me.animals.push({ ...card, cubesPlaced: 0 });
       gameState.claimedAnimalThisTurn = true;
-      // Zawsze uzupełniaj pulę do 5 dostępnych kart zwierząt
       if (!gameState.cardDeck || gameState.cardDeck.length === 0) {
         gameState.cardDeck = shuffle(ANIMAL_CARDS).map(c => ({ ...c, cubesPlaced: 0 }));
       }
@@ -855,11 +745,7 @@
 
     function toggleActiveAnimalCard(cardId) {
       if (!isMyTurn()) return;
-      if (ui.activeAnimalCardId === cardId) {
-        ui.activeAnimalCardId = null;
-      } else {
-        ui.activeAnimalCardId = cardId;
-      }
+      ui.activeAnimalCardId = ui.activeAnimalCardId === cardId ? null : cardId;
       render();
     }
 
@@ -874,20 +760,16 @@
       const cell = me.board[cellKey];
       if (!cell) return;
 
-      // Tryb kładzenia kostki zwierzęcia
       if (ui.activeAnimalCardId) {
         const card = me.animals.find(a => a.id === ui.activeAnimalCardId);
         if (!card) return;
-        if (card.cubesPlaced >= card.maxCubes) {
-          showToast('Ta karta ma już komplet kostek.', 'warn');
-          return;
-        }
-        if (cellMatchesCardPattern(me.board, card, cellKey)) {
+        if (card.cubesPlaced >= card.maxCubes) return showToast('Ta karta ma już komplet kostek.', 'warn');
+        if (cellMatchesCardPattern(me.board, card, cellKey, gameState.boardSide || 'A')) {
           cell.hasAnimal = true;
           cell.animalEmoji = card.emoji;
           cell.animalCardId = card.id;
           card.cubesPlaced = (card.cubesPlaced || 0) + 1;
-          me.score = calculateScore(me);
+          me.score = calculateScore(me, gameState.boardSide || 'A');
           ui.activeAnimalCardId = null;
           showToast(`Umieszczono zwierzę: ${card.name}!`, 'success');
           syncStateToServer();
@@ -897,7 +779,6 @@
         return;
       }
 
-      // Tryb kładzenia żetonu terenu
       if (gameState.placingTokens.length === 0) {
         showToast('Najpierw wybierz grupę 3 żetonów powyżej.', 'warn');
         return;
@@ -911,7 +792,7 @@
 
       applyTokenToCell(cell, tokenType);
       gameState.placingTokens.splice(tokenIdx, 1);
-      me.score = calculateScore(me);
+      me.score = calculateScore(me, gameState.boardSide || 'A');
 
       if (gameState.placingTokens.length === 0) {
         endTurn();
@@ -925,14 +806,24 @@
       gameState.claimedAnimalThisTurn = false;
       ui.activeAnimalCardId = null;
 
-      // Sprawdź koniec gry
-      if (isBoardFull(gameState.players[0].board) || isBoardFull(gameState.players[1].board)) {
+      if (
+        gameState.bagExhaustedEnd ||
+        isBoardFull(gameState.players[0].board) ||
+        isBoardFull(gameState.players[1].board)
+      ) {
         gameState.status = 'finished';
+        const side = gameState.boardSide || 'A';
         const p0 = gameState.players[0];
         const p1 = gameState.players[1];
-        p0.score = calculateScore(p0);
-        p1.score = calculateScore(p1);
-        gameState.winnerName = p0.score >= p1.score ? p0.name : p1.name;
+        p0.score = calculateScore(p0, side);
+        p1.score = calculateScore(p1, side);
+        if (p0.score !== p1.score) {
+          gameState.winnerName = p0.score > p1.score ? p0.name : p1.name;
+        } else {
+          const c0 = countPlacedAnimals(p0);
+          const c1 = countPlacedAnimals(p1);
+          gameState.winnerName = c0 === c1 ? 'Remis!' : (c0 > c1 ? p0.name : p1.name);
+        }
         syncStateToServer();
         showEndGameModal();
         return;
@@ -952,12 +843,10 @@
       setTimeout(() => {
         if (!gameState || gameState.status !== 'playing') return;
         const bot = gameState.players[1];
-        // Wybierz losową grupę żetonów
         const gIdx = Math.floor(Math.random() * gameState.tokenGroups.length);
         const tokens = [...gameState.tokenGroups[gIdx]];
         gameState.tokenGroups[gIdx] = [randomToken(), randomToken(), randomToken()];
 
-        // Połóż 3 żetony na poprawnych polach (preferuj puste)
         for (const t of tokens) {
           const allKeys = Object.keys(bot.board);
           const emptyValid = allKeys.filter(k => !bot.board[k].type && canPlaceToken(bot.board[k], t));
@@ -969,7 +858,6 @@
           }
         }
 
-        // Opcjonalnie weź kartę zwierzęcia
         if (bot.animals.length < 4 && gameState.availableCards.length > 0 && Math.random() < 0.5) {
           const cIdx = Math.floor(Math.random() * gameState.availableCards.length);
           const card = gameState.availableCards[cIdx];
@@ -981,7 +869,7 @@
           }
         }
 
-        bot.score = calculateScore(bot);
+        bot.score = calculateScore(bot, gameState.boardSide || 'A');
         ui.botThinking = false;
         endTurn();
       }, 950);
@@ -1029,9 +917,6 @@
       }
     }
 
-    // =========================================================================
-    // 7. RENDEROWANIE SVG HEKSÓW I MINI-WZORCÓW
-    // =========================================================================
     function flatHexPoints(cx, cy, r) {
       const pts = [];
       for (let i = 0; i < 6; i++) {
@@ -1041,54 +926,58 @@
       return pts.join(' ');
     }
 
-    function renderHexBoardSVG(board, activeCard = null) {
-      const R = 44; // promień heksu
-      const H = Math.sqrt(3) * R; // wysokość heksu
+    function renderHexBoardSVG(board, activeCard = null, boardSide = 'A') {
+      const coords = getBoardCoords(boardSide);
+      const R = 42;
+      const H = Math.sqrt(3) * R;
       const dx = 1.5 * R;
-      const padX = 52;
-      const padY = 50;
-      const width = padX * 2 + (COL_COUNTS.length - 1) * dx + R * 0.1;
-      const height = padY * 2 + 4 * H + 8;
+      const padX = 48;
+      const padY = 48;
+      const minX = Math.min(...coords.map(([c]) => padX + c * dx - R));
+      const minY = Math.min(...coords.map(([c, r]) => padY + r * H + (c % 2 === 1 ? H / 2 : 0) - H / 2));
+      const maxX = Math.max(...coords.map(([c]) => padX + c * dx + R));
+      const maxY = Math.max(...coords.map(([c, r]) => padY + r * H + (c % 2 === 1 ? H / 2 : 0) + H / 2));
+      const offsetX = padX - minX;
+      const offsetY = padY - minY;
+      const width = (maxX - minX) + padX * 2;
+      const height = (maxY - minY) + padY * 2;
 
       let hexesMarkup = '';
-      COL_COUNTS.forEach((count, col) => {
+      for (const [col, row] of coords) {
         const isOdd = col % 2 === 1;
-        const cx = padX + col * dx;
-        for (let row = 0; row < count; row++) {
-          const cy = padY + row * H + (isOdd ? H / 2 : 0);
-          const key = `${col}_${row}`;
-          const cell = board[key];
-          const tInfo = cell.type ? TOKEN_TYPES[cell.type] : null;
-          const isValidAnimalSpot = activeCard && cellMatchesCardPattern(board, activeCard, key);
+        const cx = padX + col * dx + offsetX;
+        const cy = padY + row * H + (isOdd ? H / 2 : 0) + offsetY;
+        const key = `${col}_${row}`;
+        const cell = board[key] || { type: null, height: 0, hasAnimal: false };
+        const tInfo = cell.type ? TOKEN_TYPES[cell.type] : null;
+        const isValidAnimalSpot = activeCard && cellMatchesCardPattern(board, activeCard, key, boardSide);
 
-          const fill = tInfo ? tInfo.fill : '#5c6f89';
-          const stroke = isValidAnimalSpot ? '#f59e0b' : (tInfo ? tInfo.border : '#f59e0b');
-          const strokeWidth = isValidAnimalSpot ? 3.5 : (tInfo ? 2 : 1.5);
-          const opacity = tInfo ? 1 : 0.95;
+        const fill = tInfo ? tInfo.fill : (boardSide === 'B' ? '#efe3c8' : '#5c6f89');
+        const stroke = isValidAnimalSpot ? '#f59e0b' : (tInfo ? tInfo.border : (boardSide === 'B' ? '#99f6e4' : '#f59e0b'));
+        const strokeWidth = isValidAnimalSpot ? 3.5 : (tInfo ? 2 : 1.8);
 
-          const pts = flatHexPoints(cx, cy, R - 2);
-          hexesMarkup += `
-            <g class="hex-group ${isValidAnimalSpot ? 'hex-valid-highlight' : ''}" data-hex="${key}">
-              <polygon class="hex-poly" points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-opacity="${tInfo ? 0.95 : 0.72}" opacity="${opacity}" />
-              ${!tInfo ? `
-                <polygon points="${flatHexPoints(cx, cy, R - 5)}" fill="none" stroke="#1e293b" stroke-width="1" stroke-opacity="0.35" />
-              ` : `
-                <text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="22" pointer-events="none">${cell.hasAnimal ? cell.animalEmoji : tInfo.icon}</text>
-                ${cell.height > 1 ? `
-                  <circle cx="${cx + 18}" cy="${cy - 16}" r="10" fill="#131926" stroke="#f59e0b" stroke-width="1.5" />
-                  <text x="${cx + 18}" y="${cy - 12}" text-anchor="middle" font-size="11" font-weight="700" fill="#f8fafc">${cell.height}</text>
-                ` : ''}
-                ${cell.hasAnimal ? `
-                  <rect x="${cx - 12}" y="${cy + 14}" width="24" height="6" rx="3" fill="#f59e0b" />
-                ` : ''}
-              `}
-            </g>
-          `;
-        }
-      });
+        const pts = flatHexPoints(cx, cy, R - 2);
+        hexesMarkup += `
+          <g class="hex-group ${isValidAnimalSpot ? 'hex-valid-highlight' : ''}" data-hex="${key}">
+            <polygon class="hex-poly" points="${pts}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${!tInfo && boardSide === 'B' ? '5 3' : 'none'}" opacity="0.96" />
+            ${!tInfo ? `
+              <polygon points="${flatHexPoints(cx, cy, R - 5)}" fill="none" stroke="${boardSide === 'B' ? '#0f766e' : '#1e293b'}" stroke-width="1" stroke-opacity="0.3" />
+            ` : `
+              <text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="22" pointer-events="none">${cell.hasAnimal ? cell.animalEmoji : tInfo.icon}</text>
+              ${cell.height > 1 ? `
+                <circle cx="${cx + 18}" cy="${cy - 16}" r="10" fill="#131926" stroke="#f59e0b" stroke-width="1.5" />
+                <text x="${cx + 18}" y="${cy - 12}" text-anchor="middle" font-size="11" font-weight="700" fill="#f8fafc">${cell.height}</text>
+              ` : ''}
+              ${cell.hasAnimal ? `
+                <rect x="${cx - 12}" y="${cy + 14}" width="24" height="6" rx="3" fill="#f59e0b" />
+              ` : ''}
+            `}
+          </g>
+        `;
+      }
 
       return `
-        <svg viewBox="0 0 ${width} ${height}" class="w-full max-w-[430px] h-auto mx-auto block select-none">
+        <svg viewBox="0 0 ${width} ${height}" class="w-full max-w-[430px] h-auto mx-auto block select-none ${boardSide === 'B' ? 'rounded-2xl bg-gradient-to-br from-teal-800/85 via-cyan-900/85 to-emerald-950/90 p-1.5 border border-teal-500/50 shadow-inner' : ''}">
           ${hexesMarkup}
         </svg>
       `;
@@ -1117,9 +1006,6 @@
       return `<svg width="64" height="58" viewBox="0 0 64 58" class="mx-auto mt-1">${markup}</svg>`;
     }
 
-    // =========================================================================
-    // 8. GŁÓWNY RENDERER UI
-    // =========================================================================
     function render() {
       const appEl = document.getElementById('app');
 
@@ -1138,9 +1024,21 @@
                   class="w-full px-3 py-2.5 rounded-lg bg-[#131926] border border-slate-600 text-white text-sm focus:outline-none focus:border-amber-500" />
               </div>
 
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Strona planszetki</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" data-side="A" class="py-2 rounded-lg text-xs font-semibold border transition ${
+                    (ui.boardSide || 'A') === 'A' ? 'border-amber-500 bg-amber-500/15 text-amber-300' : 'border-slate-600 bg-[#131926] text-slate-300'
+                  }">Strona A: Rzeka</button>
+                  <button type="button" data-side="B" class="py-2 rounded-lg text-xs font-semibold border transition ${
+                    ui.boardSide === 'B' ? 'border-amber-500 bg-amber-500/15 text-amber-300' : 'border-slate-600 bg-[#131926] text-slate-300'
+                  }">Strona B: Wyspy</button>
+                </div>
+              </div>
+
               <button id="btn-play-bot"
                 class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2">
-                <span>🐧</span> Graj z botem (Agent Penguin)
+                <span>🐧</span> Graj z botem (Bot)
               </button>
 
               <div class="relative flex py-1 items-center">
@@ -1171,13 +1069,15 @@
 
         document.getElementById('input-name').oninput = (e) => { ui.nameInput = e.target.value; };
         document.getElementById('input-join-code').oninput = (e) => { ui.joinCodeInput = e.target.value.toUpperCase(); };
+        appEl.querySelectorAll('[data-side]').forEach(btn => {
+          btn.onclick = () => { ui.boardSide = btn.dataset.side; render(); };
+        });
         document.getElementById('btn-play-bot').onclick = startBotGame;
         document.getElementById('btn-create-room').onclick = createOnlineRoom;
         document.getElementById('btn-join-room').onclick = joinOnlineRoom;
         return;
       }
 
-      // Ekran gry (styl Siedlisko)
       const meIdx = ui.mode === 'bot' ? 0 : ui.playerIndex;
       const oppIdx = meIdx === 0 ? 1 : 0;
       const viewingIdx = (ui.viewingBoardIdx === 0 || ui.viewingBoardIdx === 1) ? ui.viewingBoardIdx : meIdx;
@@ -1187,6 +1087,7 @@
       const shownPlayer = gameState.players[viewingIdx];
       const activePlayer = gameState.players[gameState.turnIndex];
       const myTurn = isMyTurn();
+      const boardSide = gameState.boardSide || 'A';
       const activeCard = (!isViewingOpponent && ui.activeAnimalCardId)
         ? me.animals.find(a => a.id === ui.activeAnimalCardId)
         : null;
@@ -1196,6 +1097,12 @@
           <div class="flex items-center justify-between">
             <h1 class="text-2xl font-bold text-white tracking-tight">Siedlisko</h1>
             <div class="flex items-center gap-2">
+              <span class="text-xs px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-slate-300">
+                Woreczek: <strong class="text-white">${(gameState.bag || []).length}</strong>
+              </span>
+              <span class="text-xs px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-sky-300">
+                Strona ${boardSide === 'B' ? 'B (Wyspy)' : 'A (Rzeka)'}
+              </span>
               ${ui.roomCode ? `
                 <span class="text-xs px-2.5 py-1 rounded bg-slate-800 border border-slate-600 text-amber-400 font-mono">
                   Pokój: ${ui.roomCode}
@@ -1212,7 +1119,7 @@
             ${gameState.status === 'waiting'
               ? `Oczekiwanie na drugiego gracza... Udostępnij kod: <span class="text-amber-400 font-mono font-bold">${ui.roomCode}</span>`
               : ui.botThinking
-                ? 'Ruch wykonuje: Agent Penguin...'
+                ? 'Ruch wykonuje: Bot...'
                 : myTurn
                   ? `Twój ruch, <span class="text-white font-semibold">${me.name}</span>.`
                   : `Ruch gracza: <span class="text-white font-semibold">${activePlayer.name}</span>.`}
@@ -1224,9 +1131,9 @@
                 class="px-3 py-1.5 rounded-lg text-sm font-semibold border transition cursor-pointer ${
                   viewingIdx === idx
                     ? 'border-amber-500 bg-[#1e293b] text-white shadow-[0_0_0_1px_rgba(245,158,11,0.4)]'
-                    : 'border-slate-600 bg-[#1a2234] text-slate-300 hover:border-amber-400/70'
+                    : 'border-slate-700 bg-[#1a2234] text-slate-300 hover:border-slate-500'
                 }">
-                ${p.name}: ${p.score} pkt ${gameState.turnIndex === idx ? '•' : ''}
+                ${p.name}: <span class="text-amber-400">${p.score} pkt</span>
               </button>
             `).join('')}
           </div>
@@ -1290,17 +1197,17 @@
 
           <div class="w-full py-2 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
             <div class="w-full max-w-[430px]">
-              ${renderHexBoardSVG(shownPlayer.board, activeCard)}
+              ${renderHexBoardSVG(shownPlayer.board, activeCard, boardSide)}
             </div>
             <div class="hidden lg:flex flex-col items-center w-[210px] shrink-0 bg-[#1a2234] border border-slate-700/80 rounded-xl p-3">
               <div class="text-xs font-semibold text-slate-300 mb-1 truncate max-w-full">
-                ${isViewingOpponent ? `Twoja plansza` : `Podgląd rywala`}
+                ${isViewingOpponent ? 'Twoja plansza' : 'Podgląd rywala'}
               </div>
               <div class="text-[11px] text-amber-400 mb-2">
                 ${isViewingOpponent ? `${me.name}: ${me.score} pkt` : `${opp.name}: ${opp.score} pkt`}
               </div>
               <div class="w-full opacity-95 cursor-pointer" data-view-board="${isViewingOpponent ? meIdx : oppIdx}" title="Kliknij, aby przełączyć planszę">
-                ${renderHexBoardSVG(isViewingOpponent ? me.board : opp.board, null)}
+                ${renderHexBoardSVG(isViewingOpponent ? me.board : opp.board, null, boardSide)}
               </div>
             </div>
           </div>
@@ -1347,7 +1254,6 @@
         </div>
       `;
 
-      // Podpięcie zdarzeń
       document.getElementById('btn-leave').onclick = leaveToLobby;
 
       appEl.querySelectorAll('[data-view-board]').forEach(el => {
@@ -1375,7 +1281,6 @@
       });
     }
 
-    // Start aplikacji (działa niezależnie od momentu załadowania modułu)
     async function bootApp() {
       ui.firebaseReady = await initFirebase();
       render();

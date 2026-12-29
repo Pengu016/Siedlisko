@@ -215,6 +215,7 @@
     }
     function aiTurn(G,i,eps){
       const me=G.players[i], side=G.boardSide;
+      if(me.spiritOptions?.length)chooseSpirit(me,Math.floor(Math.random()*me.spiritOptions.length));
       if(me.animals.length<3&&G.availableCards.length){
         const fit=c=>Object.values(me.board).filter(x=>c.pattern.some(r=>r.type===x.type&&!x.hasAnimal)).length+c.points[c.points.length-1]/10;
         const c=G.availableCards.reduce((a,b)=>fit(b)>fit(a)?b:a);
@@ -319,6 +320,7 @@
     }
 
     function isMyTurn() {
+      if (spiritPicking()) return false;
       if (!gameState || gameState.status !== 'playing') return false;
       const meIdx = ui.mode === 'bot' ? 0 : ui.playerIndex;
       return gameState.turnIndex === meIdx;
@@ -401,6 +403,110 @@
       { id: 'ladybug', name: 'Biedronka', emoji: '🐞', color: 'yellow', maxCubes: 5, points: [2, 5, 8, 12, 17], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 1 }] },
       { id: 'black_panther', name: 'Czarna pantera', emoji: '🐈‍⬛', color: 'yellow', maxCubes: 2, points: [5, 11], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 2 }, { dc: -2, dr: -1, type: 'tree', h: 2 }] },
     ];
+
+    // ===== Duchy natury =====
+    // Układy spisane ze zdjęć kart; współrzędne względem płytki z kostką
+    const P = (type, h, dc = 0, dr = 0) => ({ dc, dr, type, h });
+    const spirit = (id, name, emoji, color, rule, main, other) => ({
+      id: 'spirit_' + id, name, emoji, color, rule, spirit: true, maxCubes: 1, points: [],
+      pattern: [{ ...main, cube: true }, ...other]
+    });
+    const SPIRIT_CARDS = [
+      spirit('lion', 'Lew', '🦁', 'yellow', 'Łąki: grupa 1–2 = 2 pkt, grupa 3+ = 10 pkt', P('field', 1), [P('tree', 2, -1, -.5), P('field', 1, 1, .5)]),
+      spirit('y5', 'Motyl', '🦋', 'yellow', '5 pkt za każdą grupę łąk', P('field', 1), [P('water', 1, -1, -.5), P('water', 1, -1, .5), P('field', 1, -2, 0)]),
+      spirit('m44', 'Koziorożec', '🐐', 'gray', '4 pkt za każdą górę o wys. 2 lub 3', P('mountain', 3), [P('mountain', 2, -1, -.5)]),
+      spirit('m331', 'Świstak', '🦫', 'gray', 'Góry: wys. 1 = 3, wys. 2 = 3, wys. 3 = 1 pkt', P('mountain', 2), [P('mountain', 1, -1, .5), P('mountain', 1, 1, .5)]),
+      spirit('t44', 'Jeleń', '🦌', 'green', '4 pkt za każde drzewo o wys. 1 lub 2', P('tree', 2), [P('tree', 3, -1, -.5), P('tree', 1, 1, .5)]),
+      spirit('t331', 'Sowa', '🦉', 'green', 'Drzewa: wys. 1 = 3, wys. 2 = 3, wys. 3 = 1 pkt', P('tree', 3), [P('tree', 1, -1, -.5), P('tree', 1, -1, .5)]),
+      spirit('w2', 'Żółw', '🐢', 'blue', '2 pkt za każdą płytkę wody', P('water', 1), [P('mountain', 2, -1, -.5), P('water', 1, 1, .5)]),
+      spirit('w7', 'Ważka', '🪰', 'blue', '7 pkt za każdą grupę 2+ płytek wody', P('water', 1), [P('tree', 2, -1, -.5), P('tree', 2, 1, .5)]),
+      spirit('b4', 'Kot', '🐈', 'red', '4 pkt za każdą grupę budynków', P('building', 2), [P('tree', 1, -1, -.5), P('building', 2, -2, -1)]),
+      spirit('b6', 'Bocian', '🕊️', 'red', '6 pkt za każdą grupę 2+ budynków', P('building', 2), [P('building', 2, -1, -.5), P('field', 1, -2, -1)])
+    ];
+
+    function spiritScore(board, cardId) {
+      const id = cardId.split('_')[1];
+      const groups = fn => getConnectedComponents(board, (_, c) => fn(c)).map(g => g.length);
+      const heights = type => Object.values(board).filter(c => c.type === type).map(c => c.height);
+      const sum = (list, fn) => list.reduce((t, v) => t + fn(v), 0);
+      const table = [0, 3, 3, 1];
+      if (id === 'lion') return sum(groups(c => c.type === 'field'), n => n >= 3 ? 10 : 2);
+      if (id === 'y5') return groups(c => c.type === 'field').length * 5;
+      if (id === 'm44') return sum(heights('mountain'), h => h >= 2 ? 4 : 0);
+      if (id === 'm331') return sum(heights('mountain'), h => table[h]);
+      if (id === 't44') return sum(heights('tree'), h => h <= 2 ? 4 : 0);
+      if (id === 't331') return sum(heights('tree'), h => table[h]);
+      if (id === 'w2') return heights('water').length * 2;
+      if (id === 'w7') return sum(groups(c => c.type === 'water'), n => n >= 2 ? 7 : 0);
+      const towns = groups(c => c.type === 'building' && c.height === 2);
+      return id === 'b4' ? towns.length * 4 : sum(towns, n => n >= 2 ? 6 : 0);
+    }
+
+    const cardPointsText = card => card.spirit ? card.rule : `${card.points.join(' / ')} pkt`;
+
+    function chooseSpirit(player, idx) {
+      if (!player.spiritOptions?.length) return;
+      player.animals.push({ ...player.spiritOptions[idx], cubesPlaced: 0 });
+      player.spiritOptions = [];
+    }
+
+    const spiritPicking = () => !!gameState && gameState.spiritPicker >= 0;
+
+    function dealSpirits(state) {
+      const deck = shuffle(SPIRIT_CARDS);
+      state.players.forEach(p => { p.spiritOptions = deck.splice(0, 2); delete p.spiritChoice; });
+      state.spiritPicker = 0;
+    }
+
+    // Gracze wybierają po kolei i w ciemno; ta sama kategoria (kolor) = nowe rozdanie
+    function pickSpirit(idx) {
+      const G = gameState, i = G.spiritPicker;
+      G.players[i].spiritChoice = idx;
+      G.spiritClash = '';
+      if (i === 0) {
+        G.spiritPicker = 1;
+        if (ui.mode === 'bot') return pickSpirit(Math.floor(Math.random() * 2));
+      } else {
+        const [a, b] = G.players.map(p => p.spiritOptions[p.spiritChoice]);
+        if (a.color === b.color) {
+          const names = { blue: 'woda', gray: 'góry', green: 'drzewa', yellow: 'łąki', red: 'budynki' };
+          dealSpirits(G);
+          G.spiritClash = `Obaj wybraliście kategorię „${names[a.color]}”. Nowe karty, wybierzcie jeszcze raz!`;
+        } else {
+          G.players.forEach(p => { chooseSpirit(p, p.spiritChoice); delete p.spiritChoice; });
+          G.spiritPicker = -1;
+        }
+      }
+      syncStateToServer();
+    }
+
+    // przełącznik w lobby oraz ekran wyboru blokujący całą grę
+    function renderSpiritUI() {
+      document.getElementById('spirit-ui')?.remove();
+      const box = document.createElement('div');
+      box.id = 'spirit-ui';
+      if (ui.screen === 'lobby') {
+        box.className = 'fixed left-1/2 -translate-x-1/2 bottom-3 z-40 rounded-xl border border-amber-400 bg-slate-900 p-3 text-xs text-slate-100';
+        box.innerHTML = `<label class="flex items-center gap-2 cursor-pointer whitespace-nowrap"><input type="checkbox" ${ui.useSpirits !== false ? 'checked' : ''}> 🦁 Graj z duchami natury</label>`;
+        box.querySelector('input').onchange = e => { ui.useSpirits = e.target.checked; };
+      } else {
+        if (ui.screen !== 'game' || !spiritPicking() || gameState.status !== 'playing') return;
+        const mine = gameState.spiritPicker === (ui.mode === 'bot' ? 0 : ui.playerIndex);
+        const cards = mine ? gameState.players[gameState.spiritPicker].spiritOptions : [];
+        box.className = 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-3 text-xs text-slate-100 overflow-auto';
+        box.innerHTML = `<div class="w-full max-w-md text-center">
+          ${gameState.spiritClash ? `<div class="mb-3 rounded-lg border border-red-400 bg-red-900/60 p-2 font-bold">${gameState.spiritClash}</div>` : ''}
+          <div class="mb-3 text-sm font-bold">${mine ? 'Wybierz swojego ducha natury' : 'Czekaj, rywal wybiera ducha natury…'}</div>
+          <div class="grid grid-cols-2 gap-3">${cards.map((c, i) => {
+            const t = getCardTheme(c);
+            return `<button data-spirit="${i}" class="rounded-lg border-2 p-3 cursor-pointer" style="border-color:${t.border};background:${t.bg}"><div class="font-bold">${c.emoji} ${c.name}</div>${renderMiniPatternSVG(c.pattern)}<div class="mt-2">${c.rule}</div></button>`;
+          }).join('')}</div>
+          <button data-leave class="mt-4 underline text-slate-400 cursor-pointer">Wyjdź do menu</button></div>`;
+        box.querySelectorAll('[data-spirit]').forEach(b => { b.onclick = () => pickSpirit(+b.dataset.spirit); });
+        box.querySelector('[data-leave]').onclick = leaveToLobby;
+      }
+      document.body.appendChild(box);
+    }
 
     function getCardTheme(card) {
       return CARD_COLORS[card?.color] || CARD_COLORS.gray;
@@ -570,7 +676,8 @@
       for (const card of [...(player.completedAnimals || []), ...(player.animals || [])]) {
         const placed = card.cubesPlaced || 0;
         const pts = Array.isArray(card.points) ? card.points : [3, 7];
-        if (placed > 0) score += pts[Math.min(placed - 1, pts.length - 1)] ?? 0;
+        if (card.spirit) { if (placed > 0) score += spiritScore(board, card.id); }
+        else if (placed > 0) score += pts[Math.min(placed - 1, pts.length - 1)] ?? 0;
       }
       return score;
     }
@@ -595,7 +702,7 @@
     }
 
     function countPlacedAnimals(player) {
-      return Object.values(player.board).filter(c => c.hasAnimal).length;
+      return Object.values(player.board).filter(c => c.hasAnimal && !c.animalCardId?.startsWith('spirit_')).length;
     }
 
     function isBoardFull(board) {
@@ -661,7 +768,7 @@
       if (localStorageListener) { window.removeEventListener('storage', localStorageListener); localStorageListener = null; }
     }
 
-    function createInitialGameState(p0Name, p1Name, boardSide = 'A', status = 'playing') {
+    function baseGameState(p0Name, p1Name, boardSide = 'A', status = 'playing') {
       const bag = createTokenBag();
       const tokenGroups = [];
       for (let i = 0; i < 5; i++) tokenGroups.push(bag.splice(0, 3));
@@ -676,6 +783,14 @@
           { name: p1Name || 'Bot', score: 0, board: createEmptyBoard(boardSide), animals: [], completedAnimals: [] }
         ]
       };
+    }
+
+    function createInitialGameState(...args) {
+      const state = baseGameState(...args);
+      if (ui.useSpirits !== false) {
+        dealSpirits(state);
+      }
+      return state;
     }
 
     async function syncStateToServer() {
@@ -826,6 +941,7 @@
         if (cellMatchesCardPattern(me.board, card, cellKey, gameState.boardSide || 'A')) {
           cell.hasAnimal = true; cell.animalEmoji = card.emoji; cell.animalCardId = card.id;
           card.cubesPlaced = (card.cubesPlaced || 0) + 1;
+          ui.lastPlacedAnim = { key: cellKey, type: 'animal', id: Date.now() };
           if (card.cubesPlaced >= (card.maxCubes || 2)) {
             if (!Array.isArray(me.completedAnimals)) me.completedAnimals = [];
             me.completedAnimals.push({ ...card });
@@ -906,6 +1022,123 @@
         <polygon class="hex-poly" points="${topPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}" fill="${topFill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${dash}" />`;
     }
 
+    // ===== Efekty stawiania płytek =====
+    const FX_MS = 2200;
+    function playTileFx() {
+      const a = ui.lastPlacedAnim;
+      if (!a || Date.now() - a.id >= FX_MS || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const hex = document.querySelector(`[data-hex="${a.key}"]`);
+      if (!hex) return;
+      const svg = hex.ownerSVGElement, elapsed = Date.now() - a.id;
+      const x = +hex.dataset.cx, y = +hex.dataset.cy;
+      svg.style.overflow = 'visible';
+      const layer = document.createElementNS(svg.namespaceURI, 'g');
+      layer.style.pointerEvents = 'none';
+      svg.appendChild(layer);
+      const run = (el, frames, duration, delay = 0, easing = 'ease-out', fill = 'both') =>
+        el.animate(frames, { duration, delay, easing, fill }).currentTime = elapsed;
+      const add = (tag, attrs) => {
+        const el = document.createElementNS(svg.namespaceURI, tag);
+        for (const k in attrs) el.setAttribute(k, attrs[k]);
+        el.style.transformOrigin = `${x}px ${y}px`;
+        layer.appendChild(el);
+        return el;
+      };
+      const move = (dx, dy, s = 1, rot = 0) => `translate(${dx}px, ${dy}px) rotate(${rot}deg) scale(${s})`;
+      const ring = (color, delay, size = 2.6) => run(add('polygon', { points: flatHexPoints(x, y, 40), fill: 'none', stroke: color, 'stroke-width': 5 }),
+        [{ transform: 'scale(.3)', opacity: 1 }, { transform: `scale(${size})`, opacity: 0 }], 800, delay);
+      // cząstki wylatujące łukiem i opadające
+      const burst = (n, colors, shape, delay, power = 70) => {
+        for (let i = 0; i < n; i++) {
+          const ang = (i / n) * Math.PI * 2, d = power * (0.55 + (i % 4) * 0.17);
+          const dx = Math.cos(ang) * d, dy = Math.sin(ang) * d * 0.5, fill = colors[i % colors.length];
+          const el = shape === 'leaf' ? add('ellipse', { cx: x, cy: y, rx: 7, ry: 3.5, fill })
+            : shape === 'drop' ? add('circle', { cx: x, cy: y, r: 2.5 + i % 3, fill })
+            : add('rect', { x: x - 4, y: y - 4, width: 9, height: shape === 'brick' ? 5 : 8, fill, stroke: '#0f172a', 'stroke-width': 0.8 });
+          run(el, [{ transform: move(0, 0), opacity: 0 }, { opacity: 1, offset: 0.05 },
+            { transform: move(dx * 0.7, dy - 55, 1.2, i * 70), opacity: 1, offset: 0.45 },
+            { transform: move(dx, dy + 18, 0.5, i * 160), opacity: 0 }], 1000, delay);
+        }
+      };
+      const body = hex.querySelector('.fx-body');
+      const origin = el => { el.style.transformOrigin = `${x}px ${y + 14}px`; return el; };
+      const enter = (frames, duration, delay = 0) => body && run(origin(body), frames, duration, delay);
+      const shake = delay => run(svg, [0, -9, 8, -6, 4, -2, 0].map((v, i) => ({ transform: `translate(${v}px, ${i % 2 ? -v / 2 : v / 2}px)` })), 450, delay, 'linear', 'none');
+
+      if (a.type === 'water') {
+        const water = hex.querySelector('.fx-water');
+        if (water) run(origin(water), [{ transform: 'scale(.05)', opacity: 0 }, { transform: 'scale(.35)', opacity: 1, offset: 0.2 },
+          { transform: 'scale(1.12)', offset: 0.8 }, { transform: 'scale(1)', opacity: 1 }], 1000, 800);
+        // wykopany sześcian ziemi
+        const cube = add('g', {});
+        [[`0,-20 19,-10 0,0 -19,-10`, '#a16207'], [`-19,-10 0,0 0,21 -19,11`, '#78350f'], [`19,-10 0,0 0,21 19,11`, '#451a03']]
+          .forEach(([pts, fill]) => {
+            const p = document.createElementNS(svg.namespaceURI, 'polygon');
+            p.setAttribute('points', pts.split(' ').map(q => { const [px, py] = q.split(',').map(Number); return `${x + px},${y + py}`; }).join(' '));
+            p.setAttribute('fill', fill); p.setAttribute('stroke', '#1c0a00'); cube.appendChild(p);
+          });
+        run(cube, [{ transform: move(0, 8, 0.7), opacity: 1 }, { transform: move(3, 4, 1), offset: 0.15 }, { transform: move(-3, 0, 1.05), offset: 0.25 },
+          { transform: move(20, -80, 1.25, 160), opacity: 1, offset: 0.65 }, { transform: move(65, -20, 0.3, 420), opacity: 0 }], 1000);
+        burst(14, ['#92400e', '#451a03', '#a16207'], 'rock', 150, 55);
+        // strumień lejący się z góry
+        [[16, '#0284c7'], [9, '#38bdf8'], [3, '#e0f2fe']].forEach(([w, color], i) => {
+          const s = add('path', { d: `M${x - 6} ${y - 130} C${x + 14} ${y - 90} ${x - 14} ${y - 45} ${x} ${y + 4}`, fill: 'none', stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', pathLength: 100, 'stroke-dasharray': '100 100' });
+          run(s, [{ strokeDashoffset: 100, opacity: 1 }, { strokeDashoffset: 0, offset: 0.3 }, { strokeDashoffset: 0, opacity: 1, offset: 0.7 }, { strokeDashoffset: -100, opacity: 1 }], 1000, 650 + i * 40, 'linear');
+        });
+        burst(20, ['#7dd3fc', '#e0f2fe', '#0ea5e9'], 'drop', 950, 65);
+        [1000, 1250, 1500].forEach(d => ring('#7dd3fc', d, 1.8));
+      } else if (a.type === 'mountain') {
+        // pęknięcia w ziemi, potem góra przebija się od dołu
+        for (let i = 0; i < 6; i++) {
+          const g = i * Math.PI / 3 + 0.3, cx = Math.cos(g), cy = Math.sin(g) * 0.6;
+          const crack = add('path', { d: `M${x} ${y + 12} l${cx * 16 + 5} ${cy * 16} l${cx * 14 - 7} ${cy * 14 + 3} l${cx * 14 + 4} ${cy * 14}`, fill: 'none', stroke: '#1c0a00', 'stroke-width': 3, pathLength: 100, 'stroke-dasharray': '100 100' });
+          run(crack, [{ strokeDashoffset: 100, opacity: 1 }, { strokeDashoffset: 0, offset: 0.25 }, { strokeDashoffset: 0, opacity: 1, offset: 0.8 }, { strokeDashoffset: 0, opacity: 0 }], 1900);
+        }
+        const rise = [{ transform: 'translate(0px, 8px) scale(.6, 0)' }];
+        for (let i = 1; i < 12; i++) rise.push({ transform: `translate(${i % 2 ? 4 : -4}px, 0px) scale(${0.6 + i * 0.035}, ${i / 11})` });
+        rise.push({ transform: 'scale(.97, 1.14)' }, { transform: 'scale(1)' });
+        enter(rise, 1400, 250);
+        shake(0); shake(450); shake(900); shake(1350);
+        burst(12, ['#92400e', '#451a03', '#a16207'], 'rock', 250, 55);
+        burst(14, ['#94a3b8', '#475569', '#78350f'], 'rock', 850, 80);
+        ring('#a8a29e', 1500, 2.2);
+      } else if (a.type === 'animal') {
+        const animal = hex.querySelector('.fx-animal');
+        if (animal) {
+          // kopia na warstwie efektów, żeby sąsiednie kafelki nie zasłaniały zwierzęcia
+          const walker = animal.cloneNode(true);
+          layer.appendChild(walker);
+          run(animal, [{ opacity: 0 }, { opacity: 0 }], 1600, 0, 'linear', 'backwards');
+          const steps = [];
+          for (let i = 0; i <= 12; i++) {
+            const left = 1 - i / 12, hop = i % 2 ? -18 : 0;
+            steps.push({ transform: `translate(${-150 * left}px, ${45 * left + hop}px)`, opacity: i ? 1 : 0 });
+          }
+          run(walker, steps, 1500, 0, 'linear');
+          const badge = walker.querySelector('circle');
+          if (badge) run(badge, [{ opacity: 0 }, { opacity: 0, offset: 0.85 }, { opacity: 1 }], 1500);
+          ring('#fbbf24', 1500, 1.6); burst(10, ['#fde047', '#ffffff'], 'drop', 1500, 45);
+        }
+      } else if (a.type === 'trunk') {
+        enter([{ transform: 'translateY(-90px) rotate(-25deg)', opacity: 0 }, { transform: 'translateY(0px) scale(1.2, .75)', opacity: 1, offset: 0.6 }, { transform: 'translateY(-14px)', offset: 0.8 }, { transform: 'scale(1)', opacity: 1 }], 800);
+        shake(480); ring('#d97706', 480, 1.9); burst(16, ['#d97706', '#fde68a', '#92400e'], 'brick', 480);
+      } else if (a.type === 'tree') {
+        enter([{ transform: 'scale(1.1, .05)' }, { transform: 'scale(.8, 1.45)', offset: 0.45 }, { transform: 'scale(1.15, .88)', offset: 0.65 }, { transform: 'scale(.96, 1.06)', offset: 0.82 }, { transform: 'scale(1)' }], 1100);
+        [0, 180, 360].forEach(d => ring('#4ade80', d, 2)); burst(24, ['#22c55e', '#86efac', '#15803d', '#bef264'], 'leaf', 350, 80);
+      } else if (a.type === 'field') {
+        enter([{ transform: 'scale(0) rotate(-120deg)' }, { transform: 'scale(1.3) rotate(10deg)', offset: 0.7 }, { transform: 'scale(1)' }], 800);
+        ring('#fde047', 100, 3.2); ring('#fef9c3', 300, 2.4); burst(22, ['#fde047', '#fbcfe8', '#ffffff', '#f97316'], 'leaf', 300, 90);
+      } else if (a.type === 'building') {
+        for (let i = 0; i < 14; i++) {
+          const ang = i * 2.4, el = add('rect', { x: x - 7, y: y + 8 - (i % 5) * 6, width: 14, height: 7, rx: 1, fill: i % 3 ? '#dc2626' : '#f97316', stroke: '#450a0a' });
+          run(el, [{ transform: move(Math.cos(ang) * 110, Math.sin(ang) * 90 - 40, 1.4, 220), opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: move((i % 3 - 1) * 9, 0), opacity: 1, offset: 0.85 }, { transform: move((i % 3 - 1) * 9, 0), opacity: 0 }], 650, i * 35, 'ease-in');
+        }
+        enter([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: 0.6 }, { transform: 'scale(.92)', offset: 0.8 }, { transform: 'scale(1)' }], 600, 850);
+        shake(1000); ring('#fca5a5', 1000, 2); burst(18, ['#fde047', '#ffffff', '#fca5a5'], 'drop', 1000, 75);
+      }
+      setTimeout(() => layer.remove(), Math.max(0, FX_MS - elapsed));
+    }
+
     function renderHexBoardSVG(board, activeCard = null, boardSide = 'A') {
       const coords = getBoardCoords(boardSide);
       const R = boardSide === 'B' ? 34 : 42, H = Math.sqrt(3) * R, dx = 1.5 * R, padX = 52, padY = 58;
@@ -924,9 +1157,9 @@
         const isValidAnimalSpot = activeCard && cellMatchesCardPattern(board, activeCard, key, boardSide);
         const baseFill = boardSide === 'B' ? '#efe3c8' : '#5c6f89';
         const baseStroke = isValidAnimalSpot ? '#f59e0b' : (boardSide === 'B' ? '#99f6e4' : '#f59e0b');
-        const isJustPlaced = ui.lastPlacedAnim && ui.lastPlacedAnim.key === key && (Date.now() - ui.lastPlacedAnim.id < 1100);
+        const isJustPlaced = ui.lastPlacedAnim && ui.lastPlacedAnim.key === key && (Date.now() - ui.lastPlacedAnim.id < FX_MS);
         const animType = isJustPlaced ? ui.lastPlacedAnim.type : null;
-        let animClass = animType === 'water' ? 'anim-water' : animType === 'mountain' ? 'anim-mountain' : (animType === 'tree' || animType === 'trunk') ? 'anim-forest' : animType === 'building' ? 'anim-building' : animType === 'field' ? 'anim-field' : '';
+        let animClass = '';
         let cellLayers = drawHexCylinder25D(cx, cy, R, 9, baseFill, baseStroke, isValidAnimalSpot ? 3.5 : 1.6, !tInfo && boardSide === 'B' ? '5 3' : 'none');
         if (tInfo) {
           const stack = Array.isArray(cell.stack) && cell.stack.length > 0 ? cell.stack : Array(cell.height || 1).fill(cell.type);
@@ -941,7 +1174,7 @@
             terrainMarkup += `
               <polygon points="${flatHexPoints(cx, cy + 2, R - 2)}" fill="#071524" stroke="#020b14" stroke-width="2.2" />
               <polygon points="${flatHexPoints(cx, cy + 4, R - 6)}" fill="#0f2942" stroke="#1e3a5f" stroke-width="1.2" />
-              <g class="${animType === 'water' ? 'anim-water-flood' : ''}">
+              <g class="fx-water">
                 <polygon points="${flatHexPoints(cx, cy + 4, R - 8)}" fill="#0369a1" stroke="#0284c7" stroke-width="1.4" />
                 <polygon points="${flatHexPoints(cx, cy + 5, R - 13)}" fill="#0ea5e9" opacity="0.94" />
                 <path d="M${cx - 20} ${cy + 1} Q${cx - 8} ${cy - 5} ${cx + 4} ${cy + 1} T${cx + 21} ${cy + 1}" fill="none" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round" opacity="0.95" />
@@ -1010,14 +1243,14 @@
           }
           const topY = cy - stackLift - (hasWater ? 0 : 12);
           if (cell.hasAnimal) {
-            terrainMarkup += `<g transform="translate(${cx}, ${topY - 18})"><circle cx="0" cy="0" r="13" fill="#131926" stroke="#f59e0b" stroke-width="2" /><text x="0" y="5" text-anchor="middle" font-size="16" pointer-events="none">${cell.animalEmoji}</text></g>`;
+            terrainMarkup += `<g class="fx-animal"><g transform="translate(${cx}, ${topY - 18})"><circle cx="0" cy="0" r="13" fill="#131926" stroke="#f59e0b" stroke-width="2" /><text x="0" y="5" text-anchor="middle" font-size="16" pointer-events="none">${cell.animalEmoji}</text></g></g>`;
           }
           if (cell.height > 1) {
             terrainMarkup += `<circle cx="${cx + 21}" cy="${topY - 14}" r="9.5" fill="#131926" stroke="#f59e0b" stroke-width="1.5" /><text x="${cx + 21}" y="${topY - 10}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#f8fafc">${cell.height}</text>`;
           }
-          cellLayers += animClass ? `<g class="${animClass}">${terrainMarkup}</g>` : terrainMarkup;
+          cellLayers += `<g class="fx-body">${terrainMarkup}</g>`;
         }
-        hexesMarkup += `<g class="hex-group ${isValidAnimalSpot ? 'hex-valid-highlight' : ''}" data-hex="${key}">${cellLayers}</g>`;
+        hexesMarkup += `<g class="hex-group ${isValidAnimalSpot ? 'hex-valid-highlight' : ''}" data-hex="${key}" data-cx="${cx}" data-cy="${cy - (tInfo && cell.type !== 'water' ? (cell.height - 1) * 10 : 0)}">${cellLayers}</g>`;
       }
       return `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto max-h-full mx-auto block select-none ${boardSide === 'B' ? 'rounded-2xl bg-gradient-to-br from-teal-800/85 via-cyan-900/85 to-emerald-950/90 p-2 border border-teal-500/50 shadow-inner' : ''}">${hexesMarkup}</svg>`;
     }
@@ -1080,6 +1313,11 @@
     }
 
     function render() {
+      renderMain();
+      renderSpiritUI();
+    }
+
+    function renderMain() {
       const appEl = document.getElementById('app');
       if (ui.screen === 'lab') return renderLab(appEl);
       if (ui.screen === 'lobby') {
@@ -1186,7 +1424,7 @@
                       class="text-left p-2 rounded-lg border-2 transition ${isComplete ? 'opacity-80' : 'hover:brightness-110 cursor-pointer'}">
                       <div class="flex items-center justify-between text-xs font-bold text-white"><span>${card.emoji} ${card.name}</span><span class="text-[10px]" style="color:${theme.badge}">${card.cubesPlaced || 0}/${card.maxCubes || 2}</span></div>
                       ${renderMiniPatternSVG(card.pattern)}
-                      <div class="text-[10px] text-center text-slate-200 mt-0.5">${card.points.join(' / ')} pkt</div>
+                      <div class="text-[10px] text-center text-slate-200 mt-0.5">${cardPointsText(card)}</div>
                     </button>`;
                   }).join('')}
                 </div>
@@ -1200,7 +1438,7 @@
                     return `<div style="border-color:${theme.border}; background-color:${theme.bg};" class="text-left p-1.5 rounded-lg border-2">
                       <div class="flex items-center justify-between text-[11px] font-bold text-white"><span>${card.emoji} ${card.name}</span><span class="text-[10px]" style="color:${theme.badge}">${card.cubesPlaced || 0}/${card.maxCubes || 2}</span></div>
                       ${renderMiniPatternSVG(card.pattern)}
-                      <div class="text-[10px] text-center text-slate-200">${card.points.join(' / ')} pkt</div>
+                      <div class="text-[10px] text-center text-slate-200">${cardPointsText(card)}</div>
                     </div>`;
                   }).join('')}
                 </div>
@@ -1216,7 +1454,7 @@
                       class="text-left p-2 rounded-lg border-2 transition ${canClaim ? 'hover:brightness-115 cursor-pointer' : 'opacity-65 cursor-not-allowed'}">
                       <div class="flex items-center justify-between text-xs font-bold text-white"><span>${card.emoji} ${card.name}</span><span class="text-[10px]" style="color:${theme.badge}">+${card.points[card.points.length - 1]}</span></div>
                       ${renderMiniPatternSVG(card.pattern)}
-                      <div class="text-[10px] text-center text-slate-200 mt-0.5">${card.points.join(' / ')} pkt</div>
+                      <div class="text-[10px] text-center text-slate-200 mt-0.5">${cardPointsText(card)}</div>
                     </button>`;
                   }).join('')}
                 </div>
@@ -1240,9 +1478,11 @@
           if (!isMyTurn()) return;
           if (!gameState.pickedTokensThisTurn) return showToast('Musisz najpierw dobrać jedną grupę żetonów w tej turze.', 'warn');
           if (gameState.placingTokens.some(t => Object.values(gameState.players[gameState.turnIndex].board).some(c => canPlaceToken(c, t)))) return showToast('Najpierw połóż wszystkie wybrane żetony (3 sztuki).', 'warn');
+          if (gameState.players[gameState.turnIndex].spiritOptions?.length) return showToast('Najpierw wybierz ducha natury.', 'warn');
           endTurn();
         };
       }
+      playTileFx();
     }
 
     async function bootApp() { ui.firebaseReady = await initFirebase(); render(); }

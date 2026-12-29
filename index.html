@@ -157,8 +157,8 @@
     const LOCAL_ROOM_PREFIX = 'ostoja_local_room_';
 
     // ===== AI: głęboka sieć wartości =====
-    const KEY='ostoja_drl_v2', TYPES=['water','mountain','trunk','tree','field','building'];
-    const SIZES=[30,32,32,1], GAMMA=0.97;
+    const KEY='ostoja_drl_v4', TYPES=['water','mountain','trunk','tree','field','building'];
+    const SIZES=[50,32,32,1], GAMMA=0.97;
     function newBrain(){
       const L=SIZES.slice(1).map((o,l)=>({w:Array.from({length:o},()=>Array.from({length:SIZES[l]},()=>(Math.random()*2-1)/Math.sqrt(SIZES[l]))),b:Array(o).fill(0)}));
       L[2].w[0].fill(0);
@@ -183,72 +183,172 @@
         if(i)d=prev.map((v,k)=>v*(a[i][k]>0?1:0.01));
       }
     }
+    // Jak blisko (0–1) jest karta do kolejnego siedliska; płytki nie do naprawienia skreślają ustawienie
+    const rotCache=new Map();
+    function rotations(card){
+      const key=card.pattern.map(t=>t.dc+','+t.dr).join(';');
+      if(!rotCache.has(key)){
+        const all=[];let off=card.pattern.map(t=>[t.dc,t.dr]);
+        for(let n=0;n<6;n++){all.push(off);off=off.map(([c,r])=>rotateOffset(c,r));}
+        rotCache.set(key,all);
+      }
+      return rotCache.get(key);
+    }
+    function tileFit(c,t){
+      if(!c)return -1;
+      if(!c.type)return 0;
+      if(c.type===t.type&&c.height===t.h)return 1;
+      if(c.height<t.h&&!c.hasAnimal){
+        if(t.type==='mountain'&&c.type==='mountain')return 0.7*c.height/t.h;
+        if(t.type==='tree'&&c.type==='trunk')return 0.7*c.height/t.h;
+        if(t.type==='building'&&['trunk','mountain','building'].includes(c.type))return 0.5;
+      }
+      return -1;
+    }
+    function progress(board,card){
+      let best=0;const rots=rotations(card);
+      for(const k in board){
+        const main=board[k];
+        if(main.hasAnimal||tileFit(main,card.pattern[0])<0)continue;
+        const [x,y]=k.split('_').map(Number);
+        for(const off of rots){
+          let sum=0,n=0;
+          for(;n<off.length;n++){const v=tileFit(board[`${x+off[n][0]}_${y+off[n][1]}`],card.pattern[n]);if(v<0)break;sum+=v;}
+          if(n===off.length&&sum/n>best)best=sum/n;
+        }
+      }
+      return best;
+    }
+    // punkty, które da następna kostka (dla ducha: orientacyjna wartość)
+    const nextGain=c=>c.spirit?10:c.points[c.cubesPlaced]-(c.cubesPlaced?c.points[c.cubesPlaced-1]:0);
+    // Zapas żetonów (woreczek + stół), jawny dla graczy: trudniej o płytki = mniejsza szansa na siedlisko
+    const START={water:23,mountain:23,trunk:21,tree:19,field:19,building:15};
+    let supply={...START};
+    function countSupply(G){
+      const n=Object.fromEntries(TYPES.map(t=>[t,0]));
+      for(const t of [...(G.bag||[]),...G.tokenGroups.flat()])n[t]++;
+      return n;
+    }
+    function availability(card){
+      const total=Object.values(supply).reduce((a,b)=>a+b,0)||1;
+      const r=card.pattern.map(t=>Math.min(1.3,(supply[t.type]/total)/(START[t.type]/120)));
+      return 0.5+0.5*r.reduce((a,b)=>a+b,0)/r.length;
+    }
+    function potential(p){
+      let v=0;
+      for(const [k,c] of Object.entries(p.board)){
+        if(!c.type){v+=0.6;continue;}
+        const [x,y]=k.split('_').map(Number), n=getNeighborKeys(x,y).map(q=>p.board[q]).filter(Boolean);
+        if(c.type==='trunk')v+=c.height*0.8;
+        if((c.type==='field'||c.type==='mountain')&&!n.some(m=>m.type===c.type)&&n.some(m=>!m.type))v+=1;
+        if(c.type==='building'&&c.height===1)v+=1;
+      }
+      for(const a of p.animals){const f=progress(p.board,a);v+=f*f*nextGain(a)*0.8*(f<1?availability(a):1);}
+      return v;
+    }
     function features(G,i){
       const p=G.players[i], cells=Object.values(p.board), f=[];
       for(const t of TYPES){const c=cells.filter(c=>c.type===t);f.push(c.length/10,c.reduce((s,c)=>s+c.height,0)/15);}
       for(const t of TYPES)f.push(getConnectedComponents(p.board,(_,c)=>c.type===t).length/6);
       for(const t of TYPES)f.push(p.animals.filter(a=>a.pattern[0].type===t).length/2);
+      const prog=p.animals.map(a=>progress(p.board,a)).sort((a,b)=>b-a);
+      for(let n=0;n<4;n++)f.push(prog[n]||0);
       f.push(cells.filter(c=>!c.type).length/24,cells.filter(c=>c.hasAnimal).length/8,p.animals.length/4,
-        calculateScore(p,G.boardSide)/100,(G.bag||[]).length/120,G.boardSide==='B'?1:0);
-      return f;
-    }
-    function potential(p){
-      let v=0;
-      for(const [k,c] of Object.entries(p.board)){
-        if(!c.type)continue;
-        const [x,y]=k.split('_').map(Number), n=getNeighborKeys(x,y).map(q=>p.board[q]).filter(Boolean);
-        if(c.type==='trunk')v+=c.height;
-        if((c.type==='field'||c.type==='mountain')&&!n.some(m=>m.type===c.type))v+=1;
-        if(c.type==='building'&&c.height===1)v+=1;
-        for(const a of p.animals){const [m,o]=a.pattern;if(c.type===m.type&&!c.hasAnimal&&n.some(q=>q.type===o.type))v+=0.5;}
+        calculateScore(p,G.boardSide)/100,(G.bag||[]).length/120,G.boardSide==='B'?1:0,
+        p.completedAnimals.length/6,potential(p)/40);
+      // woreczek, karty na stole i plansza rywala
+      const o=G.players[1-i], left=countSupply(G);
+      for(const t of TYPES)f.push(left[t]/START[t]);
+      for(const who of [p,o]){
+        const fit=(G.availableCards||[]).map(c=>progress(who.board,c)).sort((a,b)=>b-a);
+        f.push(fit[0]||0,fit[1]||0);
       }
-      return v;
+      const oScore=calculateScore(o,G.boardSide);
+      f.push(oScore/100,Object.values(o.board).filter(c=>!c.type).length/24,
+        Math.max(0,...o.animals.map(a=>progress(o.board,a))),(calculateScore(p,G.boardSide)-oScore)/50);
+      return f;
     }
     function placeAnimals(G,p){
       for(const card of [...p.animals]){
         let k;
         while(card.cubesPlaced<card.maxCubes&&(k=Object.keys(p.board).find(k=>cellMatchesCardPattern(p.board,card,k)))){
-          Object.assign(p.board[k],{hasAnimal:true,animalEmoji:card.emoji,animalCardId:card.id});card.cubesPlaced++;
+          p.board[k]={...p.board[k],hasAnimal:true,animalEmoji:card.emoji,animalCardId:card.id};card.cubesPlaced++;
         }
         if(card.cubesPlaced>=card.maxCubes){p.completedAnimals.push(card);p.animals=p.animals.filter(a=>a!==card);}
       }
     }
-    function aiTurn(G,i,eps){
+    function copyPlayer(p){
+      return {...p,board:{...p.board},animals:p.animals.map(a=>({...a})),completedAnimals:[...p.completedAnimals]};
+    }
+    function cardValue(p,c){
+      const f=progress(p.board,c), rest=c.points[c.points.length-1];
+      // łatwość (mniej płytek = łatwiej), postęp na planszy i punkty
+      const need=c.pattern.reduce((s,t)=>s+t.h,0);
+      return ((rest*0.5+c.points[0])/need+f*f*8)*availability(c);
+    }
+    // Przeszukiwanie wiązką: wszystkie kolejności 3 żetonów, zostaje `width` najlepszych plansz
+    function searchGroup(G,me,group,width){
+      const side=G.boardSide;
+      let beam=[{p:copyPlayer(me),left:[...group],h:0}];
+      for(let depth=0;depth<group.length;depth++){
+        const next=new Map();
+        for(const st of beam){
+          let moved=false;
+          for(const t of new Set(st.left)){
+            const left=[...st.left];left.splice(left.indexOf(t),1);
+            for(const k in st.p.board){
+              if(!canPlaceToken(st.p.board[k],t))continue;
+              const q=copyPlayer(st.p), c=q.board[k];
+              q.board[k]={...c,stack:[...(c.stack||[])]};
+              applyTokenToCell(q.board[k],t);
+              placeAnimals(G,q);
+              moved=true;
+              const sig=Object.values(q.board).map(c=>(c.type||'-')+c.height+(c.hasAnimal?'*':'')).join()+left.join();
+              if(!next.has(sig))next.set(sig,{p:q,left,h:calculateScore(q,side)+potential(q)+Math.random()*0.01});
+            }
+          }
+          if(!moved)next.set('stop'+next.size,{...st,left:[]});
+        }
+        beam=[...next.values()].sort((a,b)=>b.h-a.h).slice(0,width);
+      }
+      return beam;
+    }
+    function aiTurn(G,i,eps,width=6){
       const me=G.players[i], side=G.boardSide;
       if(me.spiritOptions?.length)chooseSpirit(me,Math.floor(Math.random()*me.spiritOptions.length));
-      if(me.animals.length<3&&G.availableCards.length){
-        const fit=c=>Object.values(me.board).filter(x=>c.pattern.some(r=>r.type===x.type&&!x.hasAnimal)).length+c.points[c.points.length-1]/10;
-        const c=G.availableCards.reduce((a,b)=>fit(b)>fit(a)?b:a);
-        takeCard(G,me,G.availableCards.indexOf(c));
-      }
-      const trial=(group)=>{
-        const p=structuredClone(me), sim={...G,players:[...G.players]}; sim.players[i]=p;
-        const explore=Math.random()<eps;
-        for(const t of group){
-          let best=null,bq=-1e9;
-          for(const k in p.board){
-            if(!canPlaceToken(p.board[k],t))continue;
-            const q={...p,board:{...p.board,[k]:structuredClone(p.board[k])},animals:structuredClone(p.animals),completedAnimals:[...p.completedAnimals]};
-            applyTokenToCell(q.board[k],t);placeAnimals(sim,q);
-            sim.players[i]=q;
-            const v=explore?Math.random():(calculateScore(q,side)+0.6*potential(q))/10+value(brain.layers,features(sim,i))+Math.random()*0.01;
-            if(v>bq){bq=v;best=q;}
-          }
-          if(best)Object.assign(p,best);
-          sim.players[i]=p;
-        }
-        p.score=calculateScore(p,side);
-        const x=features(sim,i);
-        return {p,x,q:(p.score+0.6*potential(p))/10+value(brain.layers,x)};
+      const opp=G.players[1-i];
+      supply=countSupply(G);
+      // karta jest tym cenniejsza, im bardziej przydałaby się też rywalowi
+      const worth=(p,c)=>cardValue(p,c)+(me.blind?0:0.3*cardValue(opp,c));
+      const takeBest=()=>{
+        if(me.animals.length>=4||!G.availableCards.length)return false;
+        const c=G.availableCards.reduce((a,b)=>worth(me,b)>worth(me,a)?b:a);
+        // czwarte miejsce zostaje na naprawdę dobrą kartę
+        if(me.animals.length===3&&progress(me.board,c)<0.6)return false;
+        takeCard(G,me,G.availableCards.indexOf(c));return true;
       };
+      const took=takeBest();
       const options=G.tokenGroups.map((g,idx)=>({g,idx})).filter(o=>o.g.length);
       if(!options.length)return null;
-      let pick;
-      if(Math.random()<eps){const o=options[Math.floor(Math.random()*options.length)];pick={...trial(o.g),idx:o.idx};}
-      else pick=options.map(o=>({...trial(o.g),idx:o.idx})).reduce((a,b)=>b.q>a.q?b:a);
-      const reward=(pick.p.score-calculateScore(me,side))/10;
+      const explore=Math.random()<eps;
+      const cands=[];
+      for(const o of (explore?[options[Math.floor(Math.random()*options.length)]]:options))
+        for(const c of searchGroup(G,me,o.g,width).slice(0,3))cands.push({...c,idx:o.idx});
+      // ile zyskałby rywal na każdej grupie, którą mu zostawię
+      const base=calculateScore(opp,side)+potential(opp);
+      const gain=me.blind?[]:options.map(o=>({idx:o.idx,v:searchGroup(G,opp,o.g,1)[0].h-base}));
+      const sim={...G,players:[...G.players],availableCards:G.availableCards};
+      for(const c of cands){
+        sim.players[i]=c.p;c.x=features(sim,i);
+        // ręczna ocena + poprawka wyuczona przez sieć
+        c.q=(c.h-0.25*Math.max(0,...gain.filter(g=>g.idx!==c.idx).map(g=>g.v)))/10+value(brain.layers,c.x)+Math.random()*(explore?0.5:0.005);
+      }
+      const pick=cands.reduce((a,b)=>b.q>a.q?b:a);
+      pick.p.score=calculateScore(pick.p,side);
       G.players[i]=pick.p; G.tokenGroups[pick.idx]=[];
-      return {x:pick.x,reward};
+      // karta po ruchu, jeśli przed ruchem nie było miejsca
+      if(!took&&G.availableCards.length&&pick.p.animals.length<3){const p=pick.p;const c=G.availableCards.reduce((a,b)=>worth(p,b)>worth(p,a)?b:a);takeCard(G,p,G.availableCards.indexOf(c));placeAnimals(G,p);p.score=calculateScore(p,side);}
+      return {x:pick.x,score:G.players[i].score};
     }
     function refill(G){
       const i=G.tokenGroups.findIndex(g=>!g.length);
@@ -261,20 +361,19 @@
       if(G.cardDeck.length)G.availableCards[idx]=G.cardDeck.shift();else G.availableCards.splice(idx,1);
     }
     function trainGame(){
-      if(!target||brain.games%10===0)target=structuredClone(brain.layers);
-      const G=createInitialGameState('A','B',Math.random()<0.5?'A':'B'), last=[null,null];
+      const G=createInitialGameState('A','B',Math.random()<0.5?'A':'B'), seen=[[],[]];
       for(let turn=0;turn<80;turn++){
-        const i=turn%2, r=aiTurn(G,i,brain.eps);
+        const i=turn%2, r=aiTurn(G,i,brain.eps,2);
         if(!r)break;
-        if(last[i])replay.push({x:last[i],r:r.reward,n:r.x});
-        last[i]=r.x; refill(G);
+        seen[i].push(r); refill(G);
         if(i===1&&(G.bagExhaustedEnd||G.players.some(p=>isBoardFull(p.board))))break;
       }
       const sc=G.players.map(p=>p.score);
-      last.forEach((x,i)=>x&&replay.push({x,r:Math.sign(sc[i]-sc[1-i])*0.5,n:null}));
-      replay=replay.slice(-4000);
-      for(let k=0;k<200;k++){const t=replay[Math.floor(Math.random()*replay.length)];learn(t.x,t.r+(t.n?GAMMA*value(target,t.n):0));}
-      brain.games++; brain.eps=Math.max(0.03,brain.eps*0.998);
+      // sieć uczy się, ile punktów faktycznie jeszcze padło od danej pozycji
+      seen.forEach((list,i)=>list.forEach(t=>replay.push({x:t.x,y:(sc[i]-t.score)/40+Math.sign(sc[i]-sc[1-i])*0.2})));
+      replay=replay.slice(-6000);
+      for(let k=0;k<300;k++){const t=replay[Math.floor(Math.random()*replay.length)];learn(t.x,t.y,0.003);}
+      brain.games++; brain.eps=Math.max(0.02,brain.eps*0.995);
       const gameBest=Math.max(sc[0],sc[1]);if(gameBest>(brain.bestScore||0))brain.bestScore=gameBest;brain.history=[...brain.history,(sc[0]+sc[1])/2].slice(-100);
     }
     function trainLoop(left){
@@ -576,6 +675,12 @@
     }
 
     function getNeighborKeys(col, row) {
+      const memo = getNeighborKeys.memo || (getNeighborKeys.memo = new Map()), id = col * 1000 + row;
+      let keys = memo.get(id);
+      if (!keys) memo.set(id, keys = neighborList(col, row));
+      return keys;
+    }
+    function neighborList(col, row) {
       return [[0,-1],[1,-.5],[1,.5],[0,1],[-1,.5],[-1,-.5]].map(([c,r]) => `${col+c}_${row+r}`);
     }
 
@@ -700,12 +805,7 @@
       if (!cell || cell.hasAnimal) return false;
       const fits = (c, r) => !!c && c.type === r.type && c.height === r.h;
       const [x, y] = key.split('_').map(Number);
-      let offsets = card.pattern.map(p => [p.dc, p.dr]);
-      for (let turn = 0; turn < 6; turn++) {
-        if (card.pattern.every((p, i) => fits(board[`${x + offsets[i][0]}_${y + offsets[i][1]}`], p))) return true;
-        offsets = offsets.map(([c, r]) => rotateOffset(c, r));
-      }
-      return false;
+      return rotations(card).some(offsets => card.pattern.every((p, i) => fits(board[`${x + offsets[i][0]}_${y + offsets[i][1]}`], p)));
     }
 
     function countPlacedAnimals(player) {

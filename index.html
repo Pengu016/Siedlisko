@@ -406,15 +406,86 @@
 
     function calculateScore(player, boardSide = 'A') {
       let score = 0;
-      const cells = Object.values(player.board);
-      for (const c of cells) {
-        if (!c.type) continue;
-        if (c.type === 'mountain') score += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
-        if (c.type === 'tree') score += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
-        if (c.type === 'building' && c.height >= 2) score += 5;
-        if (c.type === 'water') score += 2;
-        if (c.type === 'field') score += 2;
+      const board = player.board || {};
+      const entries = Object.entries(board);
+
+      // Pomocnicza funkcja do znajdowania spójnych grup pól danego typu
+      const getGroups = (predicate) => {
+        const visited = new Set();
+        const groups = [];
+        for (const [key, cell] of entries) {
+          if (visited.has(key) || !predicate(cell, key)) continue;
+          const queue = [key];
+          visited.add(key);
+          const group = [];
+          while (queue.length > 0) {
+            const cur = queue.shift();
+            group.push(cur);
+            const [c, r] = cur.split('_').map(Number);
+            for (const nKey of getNeighborKeys(c, r)) {
+              if (!visited.has(nKey) && board[nKey] && predicate(board[nKey], nKey)) {
+                visited.add(nKey);
+                queue.push(nKey);
+              }
+            }
+          }
+          groups.push(group);
+        }
+        return groups;
+      };
+
+      // Góry: 1/3/7 pkt za wysokość, ALE tylko jeśli góra sąsiaduje z inną górą
+      const mountainGroups = getGroups((c) => c && c.type === 'mountain');
+      for (const group of mountainGroups) {
+        if (group.length < 2) continue; // samotna góra = 0 pkt
+        for (const key of group) {
+          const h = board[key].height || 1;
+          score += h === 1 ? 1 : h === 2 ? 3 : 7;
+        }
       }
+
+      // Drzewa: 1/3/7 pkt za wysokość stosu zakończonego drzewem (pień sam = 0 pkt)
+      for (const [, c] of entries) {
+        if (!c || c.type !== 'tree') continue;
+        const h = c.height || 1;
+        score += h === 1 ? 1 : h === 2 ? 3 : 7;
+      }
+
+      // Równiny (łąki): 5 pkt za każdą grupę min. 2 sąsiadujących żółtych płytek (pojedyncza = 0 pkt)
+      const fieldGroups = getGroups((c) => c && c.type === 'field');
+      for (const group of fieldGroups) {
+        if (group.length >= 2) score += 5;
+      }
+
+      // Budynki: 5 pkt za stos budynku (wysokość >= 2), jeśli otaczają go >= 3 różne kolory
+      for (const [key, c] of entries) {
+        if (!c || c.type !== 'building' || (c.height || 1) < 2) continue;
+        const [col, row] = key.split('_').map(Number);
+        const neighborColors = new Set(
+          getNeighborKeys(col, row)
+            .map(k => board[k]?.type)
+            .filter(Boolean)
+        );
+        if (neighborColors.size >= 3) score += 5;
+      }
+
+      // Woda: uproszczone podliczenie dla strony A (największa spójna rzeka) i B (liczba wysp)
+      const waterGroups = getGroups((c) => c && c.type === 'water');
+      if (boardSide === 'B') {
+        const landGroups = getGroups((c) => c && c.type !== 'water');
+        const islands = Math.max(1, landGroups.length);
+        score += islands * 5;
+      } else {
+        const longestRiver = waterGroups.reduce((max, g) => Math.max(max, g.length), 0);
+        const riverTable = [0, 0, 2, 5, 8, 11, 15];
+        if (longestRiver <= 6) {
+          score += riverTable[longestRiver] || 0;
+        } else {
+          score += 15 + (longestRiver - 6) * 4;
+        }
+      }
+
+      // Karty zwierząt
       for (const card of (player.animals || [])) {
         if ((card.cubesPlaced || 0) === 1) score += card.points[0];
         if ((card.cubesPlaced || 0) >= 2) score += card.points[1];

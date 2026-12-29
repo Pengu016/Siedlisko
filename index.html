@@ -474,7 +474,7 @@
       if (ui.mode === 'online' && ui.roomCode) {
         if (ui.connectionType === 'firebase' && db && doc && setDoc) {
           try {
-            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', ui.roomCode);
+            const ref = doc(db, 'ostoja_rooms', ui.roomCode);
             await setDoc(ref, { payload: JSON.stringify(gameState), updatedAt: Date.now() });
           } catch (e) {
             console.warn('Błąd zapisu do Firestore:', e);
@@ -533,7 +533,7 @@
 
       if (ui.firebaseReady && db && doc && setDoc) {
         try {
-          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+          const ref = doc(db, 'ostoja_rooms', code);
           await setDoc(ref, { payload: JSON.stringify(gameState), updatedAt: Date.now() });
           ui.connectionType = 'firebase';
           subscribeToRoom(code);
@@ -563,7 +563,7 @@
 
       if (ui.firebaseReady && db && doc && getDoc) {
         try {
-          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+          const ref = doc(db, 'ostoja_rooms', code);
           const snap = await getDoc(ref);
           if (!snap.exists()) return showToast('Nie znaleziono pokoju o tym kodzie.', 'warn');
           const raw = snap.data();
@@ -638,7 +638,7 @@
 
     function subscribeToRoom(code) {
       cleanupRoomListeners();
-      const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+      const ref = doc(db, 'ostoja_rooms', code);
       roomUnsubscribe = onSnapshot(ref, (snap) => {
         if (!snap.exists()) return;
         const raw = snap.data();

@@ -225,6 +225,25 @@
     let localChannel = null;
     let localStorageListener = null;
 
+    let gameState = null;
+    const ui = {
+      screen: 'lobby',
+      mode: 'bot',
+      roomCode: null,
+      playerIndex: 0,
+      viewingBoardIdx: null,
+      selectedTokenIdx: 0,
+      activeAnimalCardId: null,
+      nameInput: 'Ja',
+      joinCodeInput: '',
+      boardSide: 'A',
+      firebaseReady: false,
+      firebaseError: '',
+      connectionType: 'local',
+      botThinking: false,
+      lastPlacedAnim: null
+    };
+
     const LOCAL_ROOM_PREFIX = 'ostoja_local_room_';
 
     function saveLocalRoom(code, state) {
@@ -256,6 +275,321 @@
       return code;
     }
 
+    const TOKEN_TYPES = {
+      water: { label: 'Woda', fill: '#0ea5e9', border: '#38bdf8', emoji: '💧' },
+      mountain: { label: 'Góry', fill: '#64748b', border: '#94a3b8', emoji: '⛰️' },
+      trunk: { label: 'Pień', fill: '#92400e', border: '#d97706', emoji: '🪵' },
+      tree: { label: 'Las', fill: '#15803d', border: '#22c55e', emoji: '🌲' },
+      field: { label: 'Łąka', fill: '#65a30d', border: '#a3e635', emoji: '🌼' },
+      building: { label: 'Budynek', fill: '#b91c1c', border: '#f87171', emoji: '🏠' }
+    };
+
+    const ANIMAL_CARDS = [
+      { id: 'bear', name: 'Niedźwiedź', emoji: '🐻', maxCubes: 2, points: [3, 7], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
+      { id: 'fox', name: 'Lis', emoji: '🦊', maxCubes: 2, points: [2, 6], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
+      { id: 'beaver', name: 'Bóbr', emoji: '🦫', maxCubes: 2, points: [3, 7], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'trunk', h: 1 }] },
+      { id: 'eagle', name: 'Orzeł', emoji: '🦅', maxCubes: 2, points: [4, 8], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 2, cube: true }, { dc: 1, dr: 0, type: 'water', h: 1 }] },
+      { id: 'owl', name: 'Sowa', emoji: '🦉', maxCubes: 2, points: [3, 6], pattern: [{ dc: 0, dr: 0, type: 'building', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
+      { id: 'frog', name: 'Żaba', emoji: '🐸', maxCubes: 2, points: [2, 5], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] },
+      { id: 'deer', name: 'Jeleń', emoji: '🦌', maxCubes: 2, points: [3, 7], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
+      { id: 'squirrel', name: 'Wiewiórka', emoji: '🐿️', maxCubes: 2, points: [2, 5], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: 1, dr: 0, type: 'building', h: 1 }] },
+      { id: 'wolf', name: 'Wilk', emoji: '🐺', maxCubes: 2, points: [4, 8], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 2 }] },
+      { id: 'moose', name: 'Łoś', emoji: '🫎', maxCubes: 2, points: [3, 7], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
+      { id: 'rabbit', name: 'Zając', emoji: '🐰', maxCubes: 2, points: [2, 5], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'trunk', h: 1 }] },
+      { id: 'duck', name: 'Kaczka', emoji: '🦆', maxCubes: 2, points: [2, 6], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'building', h: 1 }] },
+      { id: 'hedgehog', name: 'Jeż', emoji: '🦔', maxCubes: 2, points: [3, 6], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] }
+    ];
+
+    function getBoardCoords(side = 'A') {
+      const coords = [];
+      for (let col = 0; col < 5; col++) {
+        const rows = col % 2 === 0 ? 5 : 4;
+        for (let row = 0; row < rows; row++) {
+          coords.push([col, row]);
+        }
+      }
+      return coords;
+    }
+
+    function createEmptyBoard(side = 'A') {
+      const board = {};
+      for (const [col, row] of getBoardCoords(side)) {
+        board[`${col}_${row}`] = { type: null, height: 0, stack: [], hasAnimal: false, animalEmoji: null, animalCardId: null };
+      }
+      return board;
+    }
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function createTokenBag() {
+      const bag = [];
+      const counts = { water: 23, mountain: 23, trunk: 18, tree: 20, field: 19, building: 17 };
+      for (const [type, count] of Object.entries(counts)) {
+        for (let i = 0; i < count; i++) bag.push(type);
+      }
+      return shuffle(bag);
+    }
+
+    function randomToken() {
+      const keys = Object.keys(TOKEN_TYPES);
+      return keys[Math.floor(Math.random() * keys.length)];
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      const color = type === 'warn' ? 'bg-amber-600 border-amber-400' : type === 'success' ? 'bg-emerald-600 border-emerald-400' : 'bg-slate-800 border-slate-600';
+      el.className = `${color} border text-white text-xs font-medium px-4 py-2 rounded-lg shadow-lg pointer-events-auto transition-opacity duration-300`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2600);
+    }
+
+    function isMyTurn() {
+      if (!gameState || gameState.status !== 'playing') return false;
+      const myIdx = ui.mode === 'bot' ? 0 : ui.playerIndex;
+      return gameState.turnIndex === myIdx;
+    }
+
+    function canPlaceToken(cell, tokenType) {
+      if (!cell || cell.hasAnimal) return false;
+      if (!cell.type) return true;
+      if (cell.height >= 3) return false;
+      if (tokenType === 'mountain' && cell.type === 'mountain') return true;
+      if (tokenType === 'tree' && (cell.type === 'trunk' || cell.type === 'tree')) return true;
+      if (tokenType === 'building' && (cell.type === 'building' || cell.type === 'mountain' || cell.type === 'trunk')) return true;
+      return false;
+    }
+
+    function applyTokenToCell(cell, tokenType) {
+      if (!cell.stack) cell.stack = [];
+      cell.stack.push(tokenType);
+      cell.height = cell.stack.length;
+      cell.type = tokenType;
+    }
+
+    function getNeighborKeys(col, row) {
+      const isOdd = col % 2 === 1;
+      const dirs = isOdd
+        ? [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [0, -1]]
+        : [[1, -1], [1, 0], [0, 1], [-1, 0], [-1, -1], [0, -1]];
+      return dirs.map(([dc, dr]) => `${col + dc}_${row + dr}`);
+    }
+
+    function cellMatchesCardPattern(board, card, cellKey, boardSide = 'A') {
+      const cell = board[cellKey];
+      if (!cell || !cell.type || cell.hasAnimal) return false;
+      const cubeRule = card.pattern.find(p => p.cube) || card.pattern[0];
+      if (cell.type !== cubeRule.type) return false;
+      if (cubeRule.h && cell.height < cubeRule.h) return false;
+      const otherRules = card.pattern.filter(p => p !== cubeRule);
+      if (otherRules.length === 0) return true;
+      const [col, row] = cellKey.split('_').map(Number);
+      const neighbors = getNeighborKeys(col, row).map(k => board[k]).filter(Boolean);
+      return otherRules.every(r => neighbors.some(n => n.type === r.type && (!r.h || n.height >= r.h)));
+    }
+
+    function countPlacedAnimals(player) {
+      return Object.values(player.board).filter(c => c.hasAnimal).length;
+    }
+
+    function calculateScore(player, boardSide = 'A') {
+      let score = 0;
+      const cells = Object.values(player.board);
+      for (const c of cells) {
+        if (!c.type) continue;
+        if (c.type === 'mountain') score += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
+        if (c.type === 'tree') score += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
+        if (c.type === 'building' && c.height >= 2) score += 5;
+        if (c.type === 'water') score += 2;
+        if (c.type === 'field') score += 2;
+      }
+      for (const card of (player.animals || [])) {
+        if ((card.cubesPlaced || 0) === 1) score += card.points[0];
+        if ((card.cubesPlaced || 0) >= 2) score += card.points[1];
+      }
+      return score;
+    }
+
+    function isBoardFull(board) {
+      const cells = Object.values(board);
+      const emptyCount = cells.filter(c => !c.type).length;
+      return emptyCount <= 2;
+    }
+
+    function cleanupRoomListeners() {
+      if (roomUnsubscribe) {
+        roomUnsubscribe();
+        roomUnsubscribe = null;
+      }
+      if (localChannel) {
+        localChannel.close();
+        localChannel = null;
+      }
+      if (localStorageListener) {
+        window.removeEventListener('storage', localStorageListener);
+        localStorageListener = null;
+      }
+    }
+
+    function createInitialGameState(p0Name, p1Name, boardSide = 'A', status = 'playing') {
+      const bag = createTokenBag();
+      const tokenGroups = [];
+      for (let i = 0; i < 5; i++) tokenGroups.push(bag.splice(0, 3));
+      const deck = shuffle(ANIMAL_CARDS).map(c => ({ ...c, cubesPlaced: 0 }));
+      const availableCards = deck.splice(0, 5);
+      return {
+        status,
+        boardSide,
+        turnIndex: 0,
+        pickedTokensThisTurn: false,
+        claimedAnimalThisTurn: false,
+        bagExhaustedEnd: false,
+        placingTokens: [],
+        bag,
+        tokenGroups,
+        cardDeck: deck,
+        availableCards,
+        winnerName: null,
+        players: [
+          { name: p0Name || 'Ja', score: 0, board: createEmptyBoard(boardSide), animals: [] },
+          { name: p1Name || 'Bot', score: 0, board: createEmptyBoard(boardSide), animals: [] }
+        ]
+      };
+    }
+
+    async function syncStateToServer() {
+      render();
+      if (ui.mode === 'online' && ui.roomCode) {
+        if (ui.connectionType === 'firebase' && db && doc && setDoc) {
+          try {
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', ui.roomCode);
+            await setDoc(ref, gameState);
+          } catch (e) {
+            console.warn('Błąd zapisu do Firestore:', e);
+          }
+        } else {
+          saveLocalRoom(ui.roomCode, gameState);
+        }
+      }
+    }
+
+    function startBotGame() {
+      cleanupRoomListeners();
+      ui.mode = 'bot';
+      ui.roomCode = null;
+      ui.playerIndex = 0;
+      ui.viewingBoardIdx = null;
+      ui.selectedTokenIdx = 0;
+      ui.activeAnimalCardId = null;
+      ui.botThinking = false;
+      gameState = createInitialGameState(ui.nameInput || 'Ja', 'Bot', ui.boardSide || 'A', 'playing');
+      ui.screen = 'game';
+      render();
+    }
+
+    function subscribeLocalRoom(code) {
+      cleanupRoomListeners();
+      if (typeof BroadcastChannel !== 'undefined') {
+        localChannel = new BroadcastChannel('ostoja_rooms');
+        localChannel.onmessage = (e) => {
+          if (e.data && e.data.type === 'ROOM_UPDATE' && e.data.code === code) {
+            gameState = e.data.state;
+            render();
+          }
+        };
+      }
+      localStorageListener = (e) => {
+        if (e.key === LOCAL_ROOM_PREFIX + code && e.newValue) {
+          gameState = JSON.parse(e.newValue);
+          render();
+        }
+      };
+      window.addEventListener('storage', localStorageListener);
+    }
+
+    async function createOnlineRoom() {
+      const code = generateRoomCode(4);
+      ui.mode = 'online';
+      ui.roomCode = code;
+      ui.playerIndex = 0;
+      ui.viewingBoardIdx = null;
+      ui.selectedTokenIdx = 0;
+      ui.activeAnimalCardId = null;
+      gameState = createInitialGameState(ui.nameInput || 'Gracz 1', 'Oczekiwanie...', ui.boardSide || 'A', 'waiting');
+      ui.screen = 'game';
+
+      if (ui.firebaseReady && db && doc && setDoc) {
+        try {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+          await setDoc(ref, gameState);
+          ui.connectionType = 'firebase';
+          subscribeToRoom(code);
+          render();
+          return;
+        } catch (err) {
+          console.warn('Błąd tworzenia pokoju w Firebase:', err);
+          ui.firebaseError = err?.code || err?.message || 'Błąd zapisu';
+        }
+      }
+      ui.connectionType = 'local';
+      saveLocalRoom(code, gameState);
+      subscribeLocalRoom(code);
+      render();
+    }
+
+    async function joinOnlineRoom() {
+      const code = (ui.joinCodeInput || '').trim().toUpperCase();
+      if (code.length < 4) return showToast('Wpisz poprawny kod pokoju.', 'warn');
+      ui.mode = 'online';
+      ui.roomCode = code;
+      ui.playerIndex = 1;
+      ui.viewingBoardIdx = null;
+      ui.selectedTokenIdx = 0;
+      ui.activeAnimalCardId = null;
+
+      if (ui.firebaseReady && db && doc && getDoc) {
+        try {
+          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+          const snap = await getDoc(ref);
+          if (!snap.exists()) return showToast('Nie znaleziono pokoju o tym kodzie.', 'warn');
+          const data = snap.data();
+          data.players[1].name = ui.nameInput || 'Gracz 2';
+          data.status = 'playing';
+          await setDoc(ref, data);
+          gameState = data;
+          ui.connectionType = 'firebase';
+          ui.screen = 'game';
+          subscribeToRoom(code);
+          render();
+          return;
+        } catch (err) {
+          console.warn('Błąd dołączania do pokoju w Firebase:', err);
+        }
+      }
+      const localData = loadLocalRoom(code);
+      if (!localData) return showToast('Nie znaleziono lokalnego pokoju o tym kodzie.', 'warn');
+      localData.players[1].name = ui.nameInput || 'Gracz 2';
+      localData.status = 'playing';
+      gameState = localData;
+      ui.connectionType = 'local';
+      ui.screen = 'game';
+      saveLocalRoom(code, gameState);
+      subscribeLocalRoom(code);
+      render();
+    }
+
     async function initFirebase() {
       if (!firebaseConfig) return false;
       try {
@@ -279,540 +613,6 @@
         const timeoutPromise = new Promise((_, reject) =>
           setTimeout(() => reject(new Error('Firebase auth timeout')), 3500)
         );
-        await Promise.race([authPromise, timeoutPromise]);
-        currentUser = auth.currentUser;
-        return !!currentUser;
-      } catch (err) {
-        console.warn('Firebase niedostępny — używam trybu lokalnego (karty przeglądarki):', err);
-        return false;
-      }
-    }
-
-    // Strona A: 5 kolumn i po kolei rzędy 5, 4, 5, 4, 5
-    const BOARD_COORDS_A = [
-      [0,0],[0,1],[0,2],[0,3],[0,4],
-      [1,0],[1,1],[1,2],[1,3],
-      [2,0],[2,1],[2,2],[2,3],[2,4],
-      [3,0],[3,1],[3,2],[3,3],
-      [4,0],[4,1],[4,2],[4,3],[4,4]
-    ];
-
-    // Strona B (Wyspy): 7 kolumn i po kolei rzędy 4, 3, 4, 3, 4, 3, 4
-    const BOARD_COORDS_B = [
-      [0,0],[0,1],[0,2],[0,3],
-      [1,0],[1,1],[1,2],
-      [2,0],[2,1],[2,2],[2,3],
-      [3,0],[3,1],[3,2],
-      [4,0],[4,1],[4,2],[4,3],
-      [5,0],[5,1],[5,2],
-      [6,0],[6,1],[6,2],[6,3]
-    ];
-
-    function getBoardCoords(boardSide = 'A') {
-      return boardSide === 'B' ? BOARD_COORDS_B : BOARD_COORDS_A;
-    }
-
-    function createEmptyBoard(boardSide = 'A') {
-      const coords = getBoardCoords(boardSide);
-      const cells = {};
-      for (const [col, row] of coords) {
-        const key = `${col}_${row}`;
-        cells[key] = {
-          col,
-          row,
-          type: null,
-          height: 0,
-          stack: [],
-          hasAnimal: false,
-          animalEmoji: null,
-          animalCardId: null
-        };
-      }
-      return cells;
-    }
-
-    function getHexNeighbors(col, row, boardSide = 'A') {
-      const coords = getBoardCoords(boardSide);
-      const validSet = new Set(coords.map(([c, r]) => `${c}_${r}`));
-      const isOdd = col % 2 === 1;
-      const deltas = isOdd
-        ? [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]]
-        : [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]];
-      const res = [];
-      for (const [dc, dr] of deltas) {
-        const key = `${col + dc}_${row + dr}`;
-        if (validSet.has(key)) res.push(key);
-      }
-      return res;
-    }
-
-    const TOKEN_TYPES = {
-      water: { label: 'Woda', icon: '💧', fill: '#0ea5e9', border: '#38bdf8' },
-      mountain: { label: 'Góra', icon: '⛰️', fill: '#64748b', border: '#94a3b8' },
-      trunk: { label: 'Pień', icon: '🪵', fill: '#92400e', border: '#b45309' },
-      tree: { label: 'Drzewo', icon: '🌲', fill: '#16a34a', border: '#4ade80' },
-      field: { label: 'Łąka', icon: '🌼', fill: '#eab308', border: '#facc15' },
-      building: { label: 'Budynek', icon: '🏠', fill: '#dc2626', border: '#f87171' }
-    };
-
-    const TOKEN_POOL = [
-      ...Array(23).fill('water'),
-      ...Array(23).fill('mountain'),
-      ...Array(21).fill('trunk'),
-      ...Array(19).fill('tree'),
-      ...Array(19).fill('field'),
-      ...Array(15).fill('building')
-    ];
-
-    const ANIMAL_CARDS = [
-      { id: 'sowa', name: 'Sowa', emoji: '🦉', points: [9, 19], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'building', h: 2, cube: true }, { dc: 0, dr: 1, type: 'tree', h: 2 }] },
-      { id: 'niedzwiedz', name: 'Niedźwiedź', emoji: '🐻', points: [6, 13], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1 }, { dc: 0, dr: 1, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 1, type: 'mountain', h: 1 }] },
-      { id: 'jez', name: 'Jeż', emoji: '🦔', points: [5, 11], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1 }, { dc: 0, dr: 1, type: 'field', h: 1, cube: true }, { dc: 1, dr: 1, type: 'building', h: 1 }] },
-      { id: 'los', name: 'Łoś', emoji: '🫎', points: [7, 15], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1 }, { dc: 0, dr: 1, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
-      { id: 'kozica', name: 'Kozica', emoji: '🐐', points: [5, 11], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 2, cube: true }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
-      { id: 'lis', name: 'Lis', emoji: '🦊', points: [6, 12], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }, { dc: 0, dr: 1, type: 'tree', h: 1 }] },
-      { id: 'bobr', name: 'Bóbr', emoji: '🦫', points: [8, 16], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1 }, { dc: 0, dr: 1, type: 'trunk', h: 1, cube: true }, { dc: 1, dr: 0, type: 'water', h: 1 }] },
-      { id: 'dzieciol', name: 'Dzięcioł', emoji: '🐦', points: [7, 14], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
-      { id: 'wilk', name: 'Wilk', emoji: '🐺', points: [9, 18], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 2, cube: true }, { dc: 0, dr: 1, type: 'tree', h: 1 }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
-      { id: 'kaczka', name: 'Kaczka', emoji: '🦆', points: [4, 9], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'water', h: 1 }] },
-      { id: 'wiewiorka', name: 'Wiewiórka', emoji: '🐿️', points: [5, 10], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: 0, dr: 1, type: 'trunk', h: 1 }] },
-      { id: 'zaba', name: 'Żaba', emoji: '🐸', points: [4, 8], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 0, dr: 1, type: 'field', h: 1 }] },
-      { id: 'dzik', name: 'Dzik', emoji: '🐗', points: [6, 13], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }, { dc: 0, dr: 1, type: 'trunk', h: 1 }] },
-      { id: 'orzel', name: 'Orzeł', emoji: '🦅', points: [10, 20], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 3, cube: true }, { dc: 1, dr: 0, type: 'water', h: 1 }] },
-      { id: 'motyl', name: 'Motyl', emoji: '🦋', points: [5, 11], maxCubes: 2, pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }, { dc: 1, dr: 1, type: 'water', h: 1 }] }
-    ];
-
-    function randomToken() {
-      return TOKEN_POOL[Math.floor(Math.random() * TOKEN_POOL.length)];
-    }
-
-    function shuffle(arr) {
-      const copy = [...arr];
-      for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
-      }
-      return copy;
-    }
-
-    function canPlaceToken(cell, tokenType) {
-      if (!cell || cell.hasAnimal) return false;
-      if (!cell.type) return true;
-      if (tokenType === 'mountain' && cell.type === 'mountain' && cell.height < 3) return true;
-      if (tokenType === 'tree' && (cell.type === 'trunk' || cell.type === 'tree') && cell.height < 3) return true;
-      if (tokenType === 'trunk' && cell.type === 'trunk' && cell.height < 2) return true;
-      if (tokenType === 'building' && (cell.type === 'mountain' || cell.type === 'trunk' || cell.type === 'building') && cell.height < 2) return true;
-      return false;
-    }
-
-    function applyTokenToCell(cell, tokenType) {
-      cell.type = tokenType;
-      cell.height = (cell.height || 0) + 1;
-      cell.stack = [...(cell.stack || []), tokenType];
-    }
-
-    function cellMatchesCardPattern(board, card, targetKey, boardSide = 'A') {
-      const cell = board[targetKey];
-      if (!cell || cell.hasAnimal || !cell.type) return false;
-
-      // Znajdź na karcie wyłącznie to pole, na którym ma leżeć kryształek (cube: true)
-      const cubeReq = card.pattern.find(p => p.cube === true) || card.pattern[0];
-      if (!cubeReq) return false;
-
-      // Wybrane pole na planszy musi dokładnie odpowiadać typowi i wysokości pola z kryształkiem
-      if (cell.type !== cubeReq.type || cell.height < (cubeReq.h || 1)) return false;
-
-      // Pozostałe pola ze wzorca karty muszą znajdować się w bezpośrednim sąsiedztwie
-      const otherReqs = card.pattern.filter(p => p !== cubeReq).map(p => ({ type: p.type, h: p.h || 1 }));
-      const neighborCells = getHexNeighbors(cell.col, cell.row, boardSide)
-        .map(k => board[k])
-        .filter(Boolean);
-
-      const usedKeys = new Set([targetKey]);
-      for (const req of otherReqs) {
-        const found = neighborCells.find(
-          c => !usedKeys.has(`${c.col}_${c.row}`) && c.type === req.type && c.height >= req.h
-        );
-        if (!found) return false;
-        usedKeys.add(`${found.col}_${found.row}`);
-      }
-      return true;
-    }
-
-    function scoreRiverSideA(board) {
-      const waterKeys = Object.keys(board).filter(k => board[k]?.type === 'water');
-      if (waterKeys.length === 0) return 0;
-
-      const visited = new Set();
-      const components = [];
-      for (const key of waterKeys) {
-        if (visited.has(key)) continue;
-        const comp = [];
-        const queue = [key];
-        visited.add(key);
-        while (queue.length > 0) {
-          const cur = queue.shift();
-          comp.push(cur);
-          const [c, r] = cur.split('_').map(Number);
-          for (const nk of getHexNeighbors(c, r, 'A')) {
-            if (!visited.has(nk) && board[nk]?.type === 'water') {
-              visited.add(nk);
-              queue.push(nk);
-            }
-          }
-        }
-        components.push(comp);
-      }
-
-      let bestLen = 0;
-      for (const comp of components) {
-        const set = new Set(comp);
-        if (comp.length === 1) {
-          bestLen = Math.max(bestLen, 1);
-          continue;
-        }
-        for (const start of comp) {
-          const dist = new Map([[start, 1]]);
-          const q = [start];
-          while (q.length > 0) {
-            const cur = q.shift();
-            const d = dist.get(cur);
-            if (d > bestLen) bestLen = d;
-            const [c, r] = cur.split('_').map(Number);
-            for (const nk of getHexNeighbors(c, r, 'A')) {
-              if (set.has(nk) && !dist.has(nk)) {
-                dist.set(nk, d + 1);
-                q.push(nk);
-              }
-            }
-          }
-        }
-      }
-
-      const table = [0, 0, 2, 5, 8, 11, 15];
-      if (bestLen <= 6) return table[bestLen] || 0;
-      return 15 + (bestLen - 6) * 4;
-    }
-
-    function scoreIslandsSideB(board) {
-      const visited = new Set();
-      let islands = 0;
-      for (const [key, cell] of Object.entries(board)) {
-        if (!cell || !cell.type || cell.type === 'water' || visited.has(key)) continue;
-        islands++;
-        const q = [key];
-        visited.add(key);
-        while (q.length > 0) {
-          const cur = q.shift();
-          const [c, r] = cur.split('_').map(Number);
-          for (const nk of getHexNeighbors(c, r, 'B')) {
-            const nCell = board[nk];
-            if (nCell && nCell.type && nCell.type !== 'water' && !visited.has(nk)) {
-              visited.add(nk);
-              q.push(nk);
-            }
-          }
-        }
-      }
-      return Math.max(1, islands) * 5;
-    }
-
-    function calculateScore(playerState, boardSide = 'A') {
-      const board = playerState.board || {};
-      let terrainPts = 0;
-      const cells = Object.entries(board);
-
-      terrainPts += boardSide === 'B' ? scoreIslandsSideB(board) : scoreRiverSideA(board);
-
-      for (const [key, c] of cells) {
-        if (!c || !c.type) continue;
-        const [col, row] = key.split('_').map(Number);
-        const neighbors = getHexNeighbors(col, row, boardSide).map(k => board[k]).filter(Boolean);
-
-        if (c.type === 'mountain') {
-          if (neighbors.some(n => n.type === 'mountain')) {
-            terrainPts += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
-          }
-        } else if (c.type === 'tree') {
-          terrainPts += c.height === 1 ? 1 : c.height === 2 ? 3 : 7;
-        } else if (c.type === 'building') {
-          const uniqueColors = new Set(neighbors.map(n => n.type).filter(Boolean));
-          if (uniqueColors.size >= 3) terrainPts += 5;
-        }
-      }
-
-      const visitedFields = new Set();
-      for (const [key, c] of cells) {
-        if (!c || c.type !== 'field' || visitedFields.has(key)) continue;
-        const q = [key];
-        visitedFields.add(key);
-        let size = 0;
-        while (q.length > 0) {
-          const cur = q.shift();
-          size++;
-          const [col, row] = cur.split('_').map(Number);
-          for (const nk of getHexNeighbors(col, row, boardSide)) {
-            if (!visitedFields.has(nk) && board[nk]?.type === 'field') {
-              visitedFields.add(nk);
-              q.push(nk);
-            }
-          }
-        }
-        if (size >= 2) terrainPts += 5;
-      }
-
-      let animalPts = 0;
-      for (const card of (playerState.animals || [])) {
-        const placed = card.cubesPlaced || 0;
-        if (placed >= (card.maxCubes || 2)) animalPts += card.points[1];
-        else if (placed >= 1) animalPts += card.points[0];
-      }
-
-      return terrainPts + animalPts;
-    }
-
-    function countPlacedAnimals(playerState) {
-      return Object.values(playerState.board || {}).filter(c => c.hasAnimal).length;
-    }
-
-    function isBoardFull(board) {
-      return Object.values(board).filter(c => !c.type).length <= 2;
-    }
-
-    let ui = {
-      screen: 'lobby',
-      mode: 'bot',
-      connectionType: 'firebase',
-      roomCode: null,
-      playerName: 'Ja',
-      playerIndex: 0,
-      viewingBoardIdx: null,
-      selectedTokenIdx: 0,
-      activeAnimalCardId: null,
-      botThinking: false,
-      nameInput: 'Ja',
-      joinCodeInput: '',
-      boardSide: 'A',
-      firebaseReady: false,
-      firebaseError: '',
-      lastPlacedAnim: null
-    };
-
-    let gameState = null;
-
-    function createInitialGameState(p1Name, p2Name, mode, p1Id = 'local-1', p2Id = 'bot-penguin', boardSide = 'A') {
-      const deck = shuffle(ANIMAL_CARDS).map(c => ({ ...c, cubesPlaced: 0 }));
-      const bag = shuffle(TOKEN_POOL);
-      const tokenGroups = [];
-      for (let i = 0; i < 5; i++) {
-        tokenGroups.push(bag.splice(0, 3));
-      }
-      return {
-        mode,
-        boardSide,
-        status: 'playing',
-        turnIndex: 0,
-        pickedTokensThisTurn: false,
-        claimedAnimalThisTurn: false,
-        bag,
-        bagExhaustedEnd: false,
-        tokenGroups,
-        placingTokens: [],
-        availableCards: deck.slice(0, 5),
-        cardDeck: deck.slice(5),
-        players: [
-          { id: p1Id, name: p1Name || 'Ja', board: createEmptyBoard(boardSide), animals: [], score: 0 },
-          { id: p2Id, name: p2Name || 'Bot', board: createEmptyBoard(boardSide), animals: [], score: 0 }
-        ],
-        winnerName: null,
-        updatedAt: Date.now()
-      };
-    }
-
-    function showToast(msg, type = 'info') {
-      const container = document.getElementById('toast-container');
-      const el = document.createElement('div');
-      const colors = {
-        info: 'bg-slate-800 border-slate-600 text-slate-100',
-        warn: 'bg-amber-950/90 border-amber-500/80 text-amber-200',
-        success: 'bg-emerald-950/90 border-emerald-500/80 text-emerald-200'
-      };
-      el.className = `px-4 py-2 rounded-lg border text-sm font-medium shadow-xl transition-all duration-300 ${colors[type] || colors.info}`;
-      el.textContent = msg;
-      container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 300);
-      }, 2600);
-    }
-
-    function isMyTurn() {
-      if (!gameState || gameState.status !== 'playing') return false;
-      if (ui.mode === 'bot') return gameState.turnIndex === 0;
-      return gameState.turnIndex === ui.playerIndex;
-    }
-
-    async function syncStateToServer() {
-      if (ui.mode === 'online' && ui.roomCode) {
-        gameState.updatedAt = Date.now();
-        if (ui.connectionType === 'firebase' && db && currentUser) {
-          try {
-            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', ui.roomCode);
-            await setDoc(ref, gameState);
-          } catch (err) {
-            console.error('Błąd zapisu stanu pokoju:', err);
-            showToast('Nie udało się zsynchronizować ruchu z chmurą.', 'warn');
-          }
-        } else {
-          saveLocalRoom(ui.roomCode, gameState);
-        }
-      }
-      render();
-    }
-
-    function startBotGame() {
-      ui.mode = 'bot';
-      ui.connectionType = 'local';
-      ui.playerName = (ui.nameInput || 'Ja').trim() || 'Ja';
-      ui.playerIndex = 0;
-      ui.viewingBoardIdx = null;
-      ui.selectedTokenIdx = 0;
-      ui.activeAnimalCardId = null;
-      gameState = createInitialGameState(ui.playerName, 'Bot', 'bot', 'local-p1', 'bot-penguin', ui.boardSide);
-      ui.screen = 'game';
-      render();
-    }
-
-    function cleanupRoomListeners() {
-      if (roomUnsubscribe) { roomUnsubscribe(); roomUnsubscribe = null; }
-      if (localChannel) { localChannel.close(); localChannel = null; }
-      if (localStorageListener) { window.removeEventListener('storage', localStorageListener); localStorageListener = null; }
-    }
-
-    function subscribeToLocalRoom(code) {
-      cleanupRoomListeners();
-      if (typeof BroadcastChannel !== 'undefined') {
-        localChannel = new BroadcastChannel('ostoja_siedlisko_sync');
-        localChannel.onmessage = (ev) => {
-          if (ev.data && ev.data.type === 'ROOM_UPDATE' && ev.data.code === code) {
-            gameState = ev.data.state;
-            render();
-          }
-        };
-      }
-      localStorageListener = (ev) => {
-        if (ev.key === LOCAL_ROOM_PREFIX + code && ev.newValue) {
-          try {
-            gameState = JSON.parse(ev.newValue);
-            render();
-          } catch (e) {}
-        }
-      };
-      window.addEventListener('storage', localStorageListener);
-    }
-
-    async function createOnlineRoom() {
-      ui.playerName = (ui.nameInput || 'Ja').trim() || 'Ja';
-      const code = generateRoomCode(4);
-      const myId = (currentUser && currentUser.uid) ? currentUser.uid : ('tab-' + Math.random().toString(36).slice(2, 8));
-      const state = createInitialGameState(ui.playerName, 'Oczekiwanie...', 'online', myId, 'waiting', ui.boardSide);
-      state.status = 'waiting';
-
-      if (ui.firebaseReady && db && currentUser) {
-        try {
-          const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
-          await setDoc(ref, state);
-          ui.mode = 'online';
-          ui.connectionType = 'firebase';
-          ui.roomCode = code;
-          ui.playerIndex = 0;
-          ui.viewingBoardIdx = null;
-          ui.screen = 'game';
-          gameState = state;
-          subscribeToRoom(code);
-          showToast(`Utworzono pokój online: ${code}`, 'success');
-          render();
-          return;
-        } catch (err) {
-          console.warn('Firebase setDoc nie powiódł się, przełączam na tryb lokalny:', err);
-        }
-      }
-
-      ui.mode = 'online';
-      ui.connectionType = 'local';
-      ui.roomCode = code;
-      ui.playerIndex = 0;
-      ui.viewingBoardIdx = null;
-      ui.screen = 'game';
-      gameState = state;
-      saveLocalRoom(code, state);
-      subscribeToLocalRoom(code);
-      showToast(`Utworzono pokój lokalny: ${code} (działa tylko w tej przeglądarce!)`, 'warn');
-      render();
-    }
-
-    async function joinOnlineRoom() {
-      const code = (ui.joinCodeInput || '').trim().toUpperCase();
-      if (!code) {
-        showToast('Wpisz 4-literowy kod pokoju.', 'warn');
-        return;
-      }
-      ui.playerName = (ui.nameInput || 'Gracz 2').trim() || 'Gracz 2';
-      const myId = (currentUser && currentUser.uid) ? currentUser.uid : ('tab-' + Math.random().toString(36).slice(2, 8));
-
-      const localData = loadLocalRoom(code);
-      if (localData) {
-        if (localData.status === 'waiting' && localData.players[1].id === 'waiting') {
-          localData.players[1].id = myId;
-          localData.players[1].name = ui.playerName;
-          localData.status = 'playing';
-          ui.playerIndex = 1;
-          saveLocalRoom(code, localData);
-        } else {
-          ui.playerIndex = localData.players[0].id === myId ? 0 : 1;
-        }
-        ui.mode = 'online';
-        ui.connectionType = 'local';
-        ui.roomCode = code;
-        ui.viewingBoardIdx = null;
-        ui.screen = 'game';
-        gameState = localData;
-        subscribeToLocalRoom(code);
-        showToast(`Dołączono do pokoju lokalnego ${code}!`, 'success');
-        render();
-        return;
-      }
-
-      if (!ui.firebaseReady || !db || !currentUser) {
-        showToast(`Brak połączenia z chmurą — nie można dołączyć do pokoju "${code}" z innego urządzenia.`, 'warn');
-        return;
-      }
-      try {
-        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
-        const snap = await getDoc(ref);
-        if (!snap.exists()) {
-          showToast('Nie znaleziono pokoju o podanym kodzie.', 'warn');
-          return;
-        }
-        const data = snap.data();
-        if (data.status === 'waiting' && data.players[1].id === 'waiting') {
-          data.players[1].id = currentUser.uid;
-          data.players[1].name = ui.playerName;
-          data.status = 'playing';
-          await updateDoc(ref, data);
-          ui.playerIndex = 1;
-        } else if (data.players[0].id === currentUser.uid) {
-          ui.playerIndex = 0;
-        } else if (data.players[1].id === currentUser.uid) {
-          ui.playerIndex = 1;
-        } else {
-          showToast('Pokój jest już pełny.', 'warn');
-          return;
-        }
-        ui.mode = 'online';
-        ui.connectionType = 'firebase';
-        ui.roomCode = code;
-        ui.viewingBoardIdx = null;
         await Promise.race([authPromise, timeoutPromise]);
         currentUser = auth.currentUser;
         ui.firebaseError = '';

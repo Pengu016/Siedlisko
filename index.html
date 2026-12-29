@@ -475,7 +475,7 @@
         if (ui.connectionType === 'firebase' && db && doc && setDoc) {
           try {
             const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', ui.roomCode);
-            await setDoc(ref, gameState);
+            await setDoc(ref, { payload: JSON.stringify(gameState), updatedAt: Date.now() });
           } catch (e) {
             console.warn('Błąd zapisu do Firestore:', e);
           }
@@ -533,7 +533,7 @@
       if (ui.firebaseReady && db && doc && setDoc) {
         try {
           const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
-          await setDoc(ref, gameState);
+          await setDoc(ref, { payload: JSON.stringify(gameState), updatedAt: Date.now() });
           ui.connectionType = 'firebase';
           subscribeToRoom(code);
           render();
@@ -565,10 +565,11 @@
           const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
           const snap = await getDoc(ref);
           if (!snap.exists()) return showToast('Nie znaleziono pokoju o tym kodzie.', 'warn');
-          const data = snap.data();
+          const raw = snap.data();
+          const data = raw.payload ? JSON.parse(raw.payload) : raw;
           data.players[1].name = ui.nameInput || 'Gracz 2';
           data.status = 'playing';
-          await setDoc(ref, data);
+          await setDoc(ref, { payload: JSON.stringify(data), updatedAt: Date.now() });
           gameState = data;
           ui.connectionType = 'firebase';
           ui.screen = 'game';
@@ -630,7 +631,8 @@
       const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
       roomUnsubscribe = onSnapshot(ref, (snap) => {
         if (!snap.exists()) return;
-        gameState = snap.data();
+        const raw = snap.data();
+        gameState = raw.payload ? JSON.parse(raw.payload) : raw;
         render();
       }, (err) => {
         console.error('Błąd subskrypcji pokoju:', err);

@@ -9,75 +9,38 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    * {
-      box-sizing: border-box;
-      user-select: none;
-    }
+    * { box-sizing: border-box; user-select: none; }
     body {
       font-family: 'Inter', sans-serif;
       background-color: #131926;
       color: #f8fafc;
-      margin: 0;
-      padding: 0;
-      min-height: 100vh;
+      margin: 0; padding: 0; min-height: 100vh;
     }
     @media (min-width: 1024px) {
-      body {
-        height: 100vh;
-        overflow: hidden;
-      }
+      body { height: 100vh; overflow: hidden; }
     }
-    ::-webkit-scrollbar {
-      width: 8px;
-      height: 8px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #0f172a;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #334155;
-      border-radius: 4px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #475569;
-    }
-    .hex-group {
-      cursor: pointer;
-      transition: transform 0.14s ease, filter 0.14s ease;
-    }
-    .hex-group:hover {
-      transform: translateY(-2px);
-    }
-    .hex-group:hover .hex-poly {
-      filter: brightness(1.12);
-    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .hex-group { cursor: pointer; transition: transform 0.14s ease, filter 0.14s ease; }
+    .hex-group:hover { transform: translateY(-2px); }
+    .hex-group:hover .hex-poly { filter: brightness(1.12); }
     .board-25d-wrap {
-      perspective: 1100px;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      perspective: 1100px; width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
     }
     .board-25d-plane {
-      transform: rotateX(18deg);
-      transform-style: preserve-3d;
+      transform: rotateX(18deg); transform-style: preserve-3d;
       filter: drop-shadow(0 22px 26px rgba(0, 0, 0, 0.52));
       transition: transform 0.25s ease;
     }
-    .board-25d-plane:hover {
-      transform: rotateX(14deg);
-    }
-    .hex-valid-highlight {
-      animation: pulseAmber 1.4s infinite ease-in-out;
-    }
+    .board-25d-plane:hover { transform: rotateX(14deg); }
+    .hex-valid-highlight { animation: pulseAmber 1.4s infinite ease-in-out; }
     @keyframes pulseAmber {
       0%, 100% { filter: drop-shadow(0 0 2px rgba(245, 158, 11, 0.5)); }
       50% { filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.95)); }
     }
-
-    /* --- Animacje stawiania płytek --- */
-    /* Woda: najpierw wykopuje się koryto, potem zalewa je woda */
     @keyframes waterDig {
       0% { transform: scale(0.96) translateY(0px); opacity: 0.45; }
       38% { transform: scale(0.92) translateY(12px); opacity: 0.95; }
@@ -96,19 +59,9 @@
       55% { r: 8; opacity: 0.95; stroke-width: 2.8; }
       100% { r: 30; opacity: 0; stroke-width: 0.9; }
     }
-    .anim-water {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: waterDig 0.95s ease-out both;
-    }
-    .anim-water-flood {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: waterFlood 0.95s ease-out both;
-    }
-    .anim-water-ripple {
-      animation: waterRipple 1.05s ease-out both;
-    }
+    .anim-water { transform-box: fill-box; transform-origin: center; animation: waterDig 0.95s ease-out both; }
+    .anim-water-flood { transform-box: fill-box; transform-origin: center; animation: waterFlood 0.95s ease-out both; }
+    .anim-water-ripple { animation: waterRipple 1.05s ease-out both; }
     @keyframes dirtBurst {
       0% { transform: translate(0, 6px) scale(0.4); opacity: 0; }
       25% { opacity: 1; }
@@ -118,8 +71,6 @@
     .anim-dirt-2 { --dx: 22px; --dy: -28px; animation: dirtBurst 0.8s 0.06s ease-out both; }
     .anim-dirt-3 { --dx: -14px; --dy: -34px; animation: dirtBurst 0.85s 0.12s ease-out both; }
     .anim-dirt-4 { --dx: 26px; --dy: -14px; animation: dirtBurst 0.78s 0.09s ease-out both; }
-
-    /* Góra: ziemia się trzęsie i wychodzi góra */
     @keyframes mountainShakeRise {
       0% { transform: translate(0, 18px) scaleY(0.15); opacity: 0; }
       20% { transform: translate(-4px, 12px) scaleY(0.45); opacity: 0.85; }
@@ -129,26 +80,14 @@
       80% { transform: translate(-1.5px, 0) scaleY(0.98); }
       100% { transform: translate(0, 0) scaleY(1); }
     }
-    .anim-mountain {
-      transform-box: fill-box;
-      transform-origin: center bottom;
-      animation: mountainShakeRise 0.7s ease-out both;
-    }
-
-    /* Las: krzewy / drzewa wyrastają z ziemi */
+    .anim-mountain { transform-box: fill-box; transform-origin: center bottom; animation: mountainShakeRise 0.7s ease-out both; }
     @keyframes forestGrow {
       0% { transform: scale(0.05) translateY(14px); opacity: 0; }
       60% { transform: scale(1.12) translateY(-4px); opacity: 1; }
       80% { transform: scale(0.96) translateY(1px); }
       100% { transform: scale(1) translateY(0); opacity: 1; }
     }
-    .anim-forest {
-      transform-box: fill-box;
-      transform-origin: center bottom;
-      animation: forestGrow 0.62s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-    }
-
-    /* Budynek: zlatuje cegła z góry */
+    .anim-forest { transform-box: fill-box; transform-origin: center bottom; animation: forestGrow 0.62s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
     @keyframes brickDrop {
       0% { transform: translateY(-75px) rotate(-6deg); opacity: 0; }
       55% { transform: translateY(3px) rotate(1deg); opacity: 1; }
@@ -156,13 +95,7 @@
       88% { transform: translateY(1px); }
       100% { transform: translateY(0); opacity: 1; }
     }
-    .anim-building {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: brickDrop 0.58s cubic-bezier(0.22, 0.61, 0.36, 1) both;
-    }
-
-    /* Łąka: przelatują pyłki i wyrastają kwiatki */
+    .anim-building { transform-box: fill-box; transform-origin: center; animation: brickDrop 0.58s cubic-bezier(0.22, 0.61, 0.36, 1) both; }
     @keyframes meadowBloom {
       0% { transform: scale(0.2); opacity: 0; }
       60% { transform: scale(1.08); opacity: 1; }
@@ -173,11 +106,7 @@
       35% { opacity: 1; }
       100% { transform: translate(22px, -26px) scale(1.1); opacity: 0; }
     }
-    .anim-field {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: meadowBloom 0.55s ease-out both;
-    }
+    .anim-field { transform-box: fill-box; transform-origin: center; animation: meadowBloom 0.55s ease-out both; }
     .anim-pollen-1 { animation: pollenDrift 0.9s ease-out both; }
     .anim-pollen-2 { animation: pollenDrift 0.85s 0.1s ease-out both; }
     .anim-pollen-3 { animation: pollenDrift 0.95s 0.18s ease-out both; }
@@ -212,53 +141,22 @@
       console.warn('Brak poprawnej konfiguracji Firebase:', e);
     }
 
-    let app = null;
-    let db = null;
-    let auth = null;
-    let currentUser = null;
-    let doc = null;
-    let setDoc = null;
-    let getDoc = null;
-    let updateDoc = null;
-    let onSnapshot = null;
-    let roomUnsubscribe = null;
-    let localChannel = null;
-    let localStorageListener = null;
+    let app = null, db = null, auth = null, currentUser = null;
+    let doc = null, setDoc = null, getDoc = null, updateDoc = null, onSnapshot = null;
+    let roomUnsubscribe = null, localChannel = null, localStorageListener = null;
 
     let gameState = null;
     const ui = {
-      screen: 'lobby',
-      mode: 'bot',
-      roomCode: null,
-      playerIndex: 0,
-      viewingBoardIdx: null,
-      selectedTokenIdx: 0,
-      activeAnimalCardId: null,
-      nameInput: 'Ja',
-      joinCodeInput: '',
-      boardSide: 'A',
-      firebaseReady: false,
-      firebaseError: '',
-      connectionType: 'local',
-      botThinking: false,
-      lastPlacedAnim: null,
-      rlTraining: false,
-      rlStats: {
-        generation: 0,
-        epsilon: 0.35,
-        avgScore: 0,
-        bestScore: 0,
-        lastReward: 0,
-        history: []
-      }
+      screen: 'lobby', mode: 'bot', roomCode: null, playerIndex: 0,
+      viewingBoardIdx: null, selectedTokenIdx: 0, activeAnimalCardId: null,
+      nameInput: 'Ja', joinCodeInput: '', boardSide: 'A',
+      firebaseReady: false, firebaseError: '', connectionType: 'local',
+      botThinking: false, lastPlacedAnim: null
     };
 
     const LOCAL_ROOM_PREFIX = 'ostoja_local_room_';
-    const RL_WEIGHTS_STORAGE_KEY = 'ostoja_rl_dqn_weights_v1';
 
-    let rlTimer = null;
-
-    // ===== AI: głęboka sieć wartości (TD-learning, replay, sieć docelowa) =====
+    // ===== AI: głęboka sieć wartości =====
     const KEY='ostoja_drl_v2', TYPES=['water','mountain','trunk','tree','field','building'];
     const SIZES=[30,32,32,1], GAMMA=0.97;
     function newBrain(){
@@ -294,7 +192,6 @@
         calculateScore(p,G.boardSide)/100,(G.bag||[]).length/120,G.boardSide==='B'?1:0);
       return f;
     }
-    // Potencjał: niedokończone układy, które jeszcze nie dają punktów
     function potential(p){
       let v=0;
       for(const [k,c] of Object.entries(p.board)){
@@ -319,7 +216,7 @@
     function aiTurn(G,i,eps){
       const me=G.players[i], side=G.boardSide;
       if(me.animals.length<3&&G.availableCards.length){
-        const fit=c=>Object.values(me.board).filter(x=>c.pattern.some(r=>r.type===x.type&&!x.hasAnimal)).length+c.points[1]/10;
+        const fit=c=>Object.values(me.board).filter(x=>c.pattern.some(r=>r.type===x.type&&!x.hasAnimal)).length+c.points[c.points.length-1]/10;
         const c=G.availableCards.reduce((a,b)=>fit(b)>fit(a)?b:a);
         takeCard(G,me,G.availableCards.indexOf(c));
       }
@@ -360,8 +257,7 @@
     function takeCard(G,p,idx){
       const card=G.availableCards[idx];
       p.animals.push({...card,id:card.id+'_'+Math.random().toString(36).slice(2,7),cubesPlaced:0});
-      if(!G.cardDeck.length)G.cardDeck=shuffle(ANIMAL_CARDS).map(c=>({...c,cubesPlaced:0}));
-      G.availableCards[idx]=G.cardDeck.shift();
+      if(G.cardDeck.length)G.availableCards[idx]=G.cardDeck.shift();else G.availableCards.splice(idx,1);
     }
     function trainGame(){
       if(!target||brain.games%10===0)target=structuredClone(brain.layers);
@@ -419,10 +315,7 @@
       el.className = `px-4 py-2 rounded-xl border text-xs font-semibold shadow-xl backdrop-blur-sm transition-opacity duration-300 ${palette[type] || palette.info}`;
       el.textContent = message;
       container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 320);
-      }, 2800);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 320); }, 2800);
     }
 
     function isMyTurn() {
@@ -445,17 +338,10 @@
     function applyTokenToCell(cell, tokenType) {
       if (!cell || !tokenType) return;
       if (!Array.isArray(cell.stack)) cell.stack = [];
-      if (!cell.type) {
-        cell.type = tokenType;
-        cell.height = 1;
-        cell.stack = [tokenType];
-        return;
-      }
+      if (!cell.type) { cell.type = tokenType; cell.height = 1; cell.stack = [tokenType]; return; }
       cell.stack.push(tokenType);
       cell.height = Math.min(3, (cell.height || 1) + 1);
-      if (tokenType) {
-        cell.type = tokenType;
-      }
+      if (tokenType) cell.type = tokenType;
     }
 
     const TOKEN_TYPES = {
@@ -467,16 +353,58 @@
       building: { label: 'Budynek', fill: '#ef4444', border: '#fca5a5' }
     };
 
+    // Paleta kolorów kart odpowiadająca oryginalnym kartom ze zdjęć
+    const CARD_COLORS = {
+      blue:   { border: '#0ea5e9', bg: 'rgba(14, 165, 233, 0.16)', badge: '#38bdf8' },
+      red:    { border: '#dc2626', bg: 'rgba(185, 28, 28, 0.22)', badge: '#f87171' }, // ceglasty/czerwony
+      green:  { border: '#65a30d', bg: 'rgba(101, 163, 13, 0.18)', badge: '#a3e635' },
+      gray:   { border: '#94a3b8', bg: 'rgba(100, 116, 139, 0.22)', badge: '#cbd5e1' },
+      yellow: { border: '#eab308', bg: 'rgba(234, 179, 8, 0.16)', badge: '#fde047' }
+    };
+
     const ANIMAL_CARDS = [
-      { id: 'fox', name: 'Lis', emoji: '🦊', maxCubes: 2, points: [4, 9], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
-      { id: 'deer', name: 'Jeleń', emoji: '🦌', maxCubes: 2, points: [5, 11], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] },
-      { id: 'eagle', name: 'Orzeł', emoji: '🦅', maxCubes: 2, points: [6, 12], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 2, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] },
-      { id: 'duck', name: 'Kaczka', emoji: '🦆', maxCubes: 2, points: [4, 9], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] },
-      { id: 'wolf', name: 'Wilk', emoji: '🐺', maxCubes: 2, points: [6, 13], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
-      { id: 'hare', name: 'Zając', emoji: '🐇', maxCubes: 2, points: [4, 8], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 0, dr: 1, type: 'field', h: 1 }] },
-      { id: 'beaver', name: 'Bóbr', emoji: '🦫', maxCubes: 2, points: [5, 10], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'trunk', h: 1 }] },
-      { id: 'owl', name: 'Sowa', emoji: '🦉', maxCubes: 2, points: [5, 11], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'building', h: 1 }] }
+      // Niebieskie (wodne)
+      { id: 'crocodile', name: 'Krokodyl', emoji: '🐊', color: 'blue', maxCubes: 3, points: [4, 9, 15], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'water', h: 1 }, { dc: -2, dr: -1, type: 'tree', h: 3 }] },
+      { id: 'stingray', name: 'Płaszczka', emoji: '🐠', color: 'blue', maxCubes: 3, points: [4, 10, 16], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'mountain', h: 1 }, { dc: -1, dr: 0.5, type: 'mountain', h: 1 }] },
+      { id: 'hippo', name: 'Hipopotam', emoji: '🦛', color: 'blue', maxCubes: 4, points: [3, 6, 10, 16], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'mountain', h: 3 }] },
+      { id: 'otter', name: 'Wydra', emoji: '🦦', color: 'blue', maxCubes: 3, points: [5, 10, 16], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 1 }, { dc: -2, dr: -1, type: 'tree', h: 1 }] },
+      { id: 'frog', name: 'Żaba', emoji: '🐸', color: 'blue', maxCubes: 5, points: [2, 4, 6, 10, 15], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 1 }] },
+      { id: 'duck', name: 'Kaczka', emoji: '🦆', color: 'blue', maxCubes: 4, points: [2, 4, 8, 13], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'building', h: 2 }] },
+      { id: 'flamingo', name: 'Flaming', emoji: '🦩', color: 'blue', maxCubes: 3, points: [4, 10, 16], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'field', h: 1 }, { dc: -1, dr: 0.5, type: 'field', h: 1 }] },
+      // Ceglaste / czerwone (budynki)
+      { id: 'lizard', name: 'Jaszczurka', emoji: '🦎', color: 'red', maxCubes: 3, points: [5, 10, 16], pattern: [{ dc: 0, dr: 0, type: 'building', h: 2, cube: true }, { dc: -1, dr: -0.5, type: 'field', h: 1 }, { dc: -2, dr: -1, type: 'field', h: 1 }] },
+      { id: 'mouse', name: 'Mysz', emoji: '🐭', color: 'red', maxCubes: 3, points: [5, 10, 17], pattern: [{ dc: 0, dr: 0, type: 'building', h: 2, cube: true }, { dc: -1, dr: 0.5, type: 'field', h: 1 }, { dc: 1, dr: 0.5, type: 'field', h: 1 }] },
+      { id: 'peacock', name: 'Paw', emoji: '🦚', color: 'red', maxCubes: 3, points: [5, 10, 17], pattern: [{ dc: 0, dr: 0, type: 'building', h: 2, cube: true }, { dc: -1, dr: 0.5, type: 'water', h: 1 }, { dc: 1, dr: 0.5, type: 'water', h: 1 }] },
+      { id: 'squirrel', name: 'Wiewiórka', emoji: '🐿️', color: 'red', maxCubes: 3, points: [4, 9, 15], pattern: [{ dc: 0, dr: 0, type: 'building', h: 2, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 3 }] },
+      { id: 'hedgehog', name: 'Jeż', emoji: '🦔', color: 'red', maxCubes: 2, points: [5, 12], pattern: [{ dc: 0, dr: 0, type: 'building', h: 2, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 2 }, { dc: -1, dr: 0.5, type: 'tree', h: 2 }] },
+      // Zielone (leśne)
+      { id: 'bee', name: 'Pszczoła', emoji: '🐝', color: 'green', maxCubes: 2, points: [8, 18], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: -1, dr: 0.5, type: 'field', h: 1 }, { dc: 0, dr: 1, type: 'field', h: 1 }, { dc: 1, dr: 0.5, type: 'field', h: 1 }] },
+      { id: 'bear', name: 'Niedźwiedź', emoji: '🐻', color: 'green', maxCubes: 2, points: [5, 11], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'mountain', h: 2 }, { dc: -1, dr: 0.5, type: 'mountain', h: 2 }] },
+      { id: 'rabbit', name: 'Królik', emoji: '🐇', color: 'green', maxCubes: 3, points: [5, 10, 17], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 1 }, { dc: -2, dr: -1, type: 'building', h: 2 }] },
+      { id: 'toucan', name: 'Tukan', emoji: '🦜', color: 'green', maxCubes: 3, points: [4, 9, 14], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: -1, dr: -0.5, type: 'water', h: 1 }, { dc: -1, dr: 0.5, type: 'water', h: 1 }] },
+      { id: 'dog', name: 'Pies', emoji: '🐕', color: 'green', maxCubes: 3, points: [4, 8, 13], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: -1, dr: -0.5, type: 'building', h: 2 }] },
+      { id: 'koala', name: 'Koala', emoji: '🐨', color: 'green', maxCubes: 4, points: [3, 6, 10, 15], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 1 }] },
+      { id: 'wolf', name: 'Wilk', emoji: '🐺', color: 'green', maxCubes: 3, points: [4, 10, 16], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 3, cube: true }, { dc: -1, dr: -0.5, type: 'field', h: 1 }, { dc: -1, dr: 0.5, type: 'field', h: 1 }] },
+      { id: 'kingfisher', name: 'Zimorodek', emoji: '🐦', color: 'green', maxCubes: 3, points: [5, 11, 18], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 3, cube: true }, { dc: -1, dr: 0.5, type: 'water', h: 1 }, { dc: 1, dr: 0.5, type: 'water', h: 1 }] },
+      // Szare (górskie)
+      { id: 'penguin', name: 'Pingwin', emoji: '🐧', color: 'gray', maxCubes: 3, points: [4, 10, 16], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 1, cube: true }, { dc: -1, dr: 0.5, type: 'water', h: 1 }, { dc: 1, dr: 0.5, type: 'water', h: 1 }] },
+      { id: 'bat', name: 'Nietoperz', emoji: '🦇', color: 'gray', maxCubes: 4, points: [3, 6, 10, 15], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 3 }] },
+      { id: 'fennec', name: 'Fenek', emoji: '🦊', color: 'gray', maxCubes: 3, points: [4, 9, 16], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'mountain', h: 1 }, { dc: -2, dr: -1, type: 'field', h: 1 }] },
+      { id: 'polar_bear', name: 'Niedźwiedź polarny', emoji: '🐻‍❄️', color: 'gray', maxCubes: 2, points: [5, 11], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 2, cube: true }, { dc: -1, dr: -0.5, type: 'water', h: 1 }, { dc: -1, dr: 0.5, type: 'water', h: 1 }] },
+      { id: 'eagle', name: 'Orzeł', emoji: '🦅', color: 'gray', maxCubes: 2, points: [5, 11], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 3, cube: true }, { dc: -1, dr: -0.5, type: 'field', h: 1 }] },
+      { id: 'meerkat', name: 'Surykatka', emoji: '🦡', color: 'gray', maxCubes: 4, points: [2, 5, 9, 14], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'field', h: 1 }] },
+      // Żółte (łąkowe)
+      { id: 'crow', name: 'Kruk', emoji: '🐦‍⬛', color: 'yellow', maxCubes: 2, points: [4, 9], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: -1, dr: 0.5, type: 'building', h: 2 }, { dc: 1, dr: 0.5, type: 'building', h: 2 }] },
+      { id: 'llama', name: 'Lama', emoji: '🦙', color: 'yellow', maxCubes: 2, points: [5, 12], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'field', h: 1 }, { dc: -2, dr: -1, type: 'mountain', h: 2 }] },
+      { id: 'heron', name: 'Czapla', emoji: '🦢', color: 'yellow', maxCubes: 3, points: [5, 10, 17], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: -1, dr: 0.5, type: 'tree', h: 2 }, { dc: 1, dr: 0.5, type: 'tree', h: 2 }] },
+      { id: 'raccoon', name: 'Szop', emoji: '🦝', color: 'yellow', maxCubes: 2, points: [6, 12], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: -1, dr: 0.5, type: 'water', h: 1 }, { dc: 0, dr: 1, type: 'water', h: 1 }, { dc: 1, dr: 0.5, type: 'water', h: 1 }] },
+      { id: 'ladybug', name: 'Biedronka', emoji: '🐞', color: 'yellow', maxCubes: 5, points: [2, 5, 8, 12, 17], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 1 }] },
+      { id: 'black_panther', name: 'Czarna pantera', emoji: '🐈‍⬛', color: 'yellow', maxCubes: 2, points: [5, 11], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: -1, dr: -0.5, type: 'tree', h: 2 }, { dc: -2, dr: -1, type: 'tree', h: 2 }] },
     ];
+
+    function getCardTheme(card) {
+      return CARD_COLORS[card?.color] || CARD_COLORS.gray;
+    }
 
     function getBoardCoords(boardSide = 'A') {
       const isSideB = boardSide === 'B';
@@ -486,9 +414,7 @@
       for (let col = 0; col < rowsByCol.length; col++) {
         const count = rowsByCol[col];
         const offset = (maxCount - count) / 2;
-        for (let i = 0; i < count; i++) {
-          coords.push([col, i + offset]);
-        }
+        for (let i = 0; i < count; i++) coords.push([col, i + offset]);
       }
       return coords;
     }
@@ -511,23 +437,17 @@
     }
 
     function createTokenBag() {
-      const bag = [
-        ...Array(23).fill('water'),
-        ...Array(23).fill('mountain'),
-        ...Array(21).fill('trunk'),
-        ...Array(19).fill('tree'),
-        ...Array(19).fill('field'),
-        ...Array(15).fill('building')
-      ];
-      return shuffle(bag);
+      return shuffle([
+        ...Array(23).fill('water'), ...Array(23).fill('mountain'),
+        ...Array(21).fill('trunk'), ...Array(19).fill('tree'),
+        ...Array(19).fill('field'), ...Array(15).fill('building')
+      ]);
     }
 
     function generateRoomCode(len = 4) {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       let out = '';
-      for (let i = 0; i < len; i++) {
-        out += chars[Math.floor(Math.random() * chars.length)];
-      }
+      for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
       return out;
     }
 
@@ -539,18 +459,14 @@
           ch.postMessage({ type: 'ROOM_UPDATE', code, state });
           ch.close();
         }
-      } catch (e) {
-        console.warn('Nie udało się zapisać pokoju lokalnego:', e);
-      }
+      } catch (e) { console.warn('Nie udało się zapisać pokoju lokalnego:', e); }
     }
 
     function loadLocalRoom(code) {
       try {
         const raw = localStorage.getItem(LOCAL_ROOM_PREFIX + code);
         return raw ? JSON.parse(raw) : null;
-      } catch (e) {
-        return null;
-      }
+      } catch (e) { return null; }
     }
 
     function getNeighborKeys(col, row) {
@@ -558,24 +474,18 @@
     }
 
     function getConnectedComponents(board, predicate) {
-      const visited = new Set();
-      const components = [];
+      const visited = new Set(), components = [];
       for (const key of Object.keys(board)) {
-        if (visited.has(key)) continue;
-        const cell = board[key];
-        if (!predicate(key, cell)) continue;
-        const comp = [];
-        const queue = [key];
+        if (visited.has(key) || !predicate(key, board[key])) continue;
+        const comp = [], queue = [key];
         visited.add(key);
         while (queue.length > 0) {
           const cur = queue.shift();
           comp.push(cur);
           const [c, r] = cur.split('_').map(Number);
           for (const nKey of getNeighborKeys(c, r)) {
-            if (visited.has(nKey) || !board[nKey]) continue;
-            if (predicate(nKey, board[nKey])) {
-              visited.add(nKey);
-              queue.push(nKey);
+            if (!visited.has(nKey) && board[nKey] && predicate(nKey, board[nKey])) {
+              visited.add(nKey); queue.push(nKey);
             }
           }
         }
@@ -589,20 +499,14 @@
       if (waterKeys.length === 0) return 0;
       const waterSet = new Set(waterKeys);
       let best = 0;
-
       for (const start of waterKeys) {
-        const dist = new Map([[start, 1]]);
-        const queue = [start];
+        const dist = new Map([[start, 1]]), queue = [start];
         while (queue.length > 0) {
-          const cur = queue.shift();
-          const d = dist.get(cur);
+          const cur = queue.shift(), d = dist.get(cur);
           if (d > best) best = d;
           const [c, r] = cur.split('_').map(Number);
           for (const nk of getNeighborKeys(c, r)) {
-            if (waterSet.has(nk) && !dist.has(nk)) {
-              dist.set(nk, d + 1);
-              queue.push(nk);
-            }
+            if (waterSet.has(nk) && !dist.has(nk)) { dist.set(nk, d + 1); queue.push(nk); }
           }
         }
       }
@@ -610,28 +514,19 @@
     }
 
     function computeIslandsCount(board, boardSide = 'B') {
-      const coords = getBoardCoords(boardSide);
-      const landSet = new Set(
-        coords
-          .map(([c, r]) => `${c}_${r}`)
-          .filter(k => !board[k] || board[k].type !== 'water')
-      );
+      const landSet = new Set(getBoardCoords(boardSide).map(([c, r]) => `${c}_${r}`).filter(k => !board[k] || board[k].type !== 'water'));
       if (landSet.size === 0) return 1;
       const visited = new Set();
       let islands = 0;
       for (const start of landSet) {
         if (visited.has(start)) continue;
         islands++;
-        const queue = [start];
-        visited.add(start);
+        const queue = [start]; visited.add(start);
         while (queue.length > 0) {
           const cur = queue.shift();
           const [c, r] = cur.split('_').map(Number);
           for (const nk of getNeighborKeys(c, r)) {
-            if (landSet.has(nk) && !visited.has(nk)) {
-              visited.add(nk);
-              queue.push(nk);
-            }
+            if (landSet.has(nk) && !visited.has(nk)) { visited.add(nk); queue.push(nk); }
           }
         }
       }
@@ -642,111 +537,78 @@
       if (!player || !player.board) return 0;
       const board = player.board;
       let score = 0;
-
-      // 1. Drzewa: stos zakończony 'tree' (wysokość 1/2/3 -> 1/3/7 pkt)
       const treeHeights = [0, 1, 3, 7];
       for (const cell of Object.values(board)) {
         if (!cell || cell.type !== 'tree') continue;
-        const h = Math.min(3, Math.max(1, cell.height || 1));
-        score += treeHeights[h] || 0;
+        score += treeHeights[Math.min(3, Math.max(1, cell.height || 1))] || 0;
       }
-
-      // 2. Góry: 1/3/7 pkt za wysokość, ale TYLKO jeśli sąsiadują z inną górą
-      const mountainHeights = [0, 1, 3, 7];
       for (const [key, cell] of Object.entries(board)) {
         if (!cell || cell.type !== 'mountain') continue;
         const [c, r] = key.split('_').map(Number);
-        const hasAdjacentMountain = getNeighborKeys(c, r).some(
-          nk => board[nk] && board[nk].type === 'mountain'
-        );
-        if (!hasAdjacentMountain) continue;
-        const h = Math.min(3, Math.max(1, cell.height || 1));
-        score += mountainHeights[h] || 0;
+        if (getNeighborKeys(c, r).some(nk => board[nk] && board[nk].type === 'mountain')) {
+          score += treeHeights[Math.min(3, Math.max(1, cell.height || 1))] || 0;
+        }
       }
-
-      // 3. Równiny (łąki): 5 pkt za grupę >= 2 sąsiadujących żółtych płytek
-      const fieldComps = getConnectedComponents(board, (_, cell) => cell && cell.type === 'field');
-      for (const comp of fieldComps) {
+      for (const comp of getConnectedComponents(board, (_, cell) => cell && cell.type === 'field')) {
         if (comp.length >= 2) score += 5;
       }
-
-      // 4. Budynki: 5 pkt jeśli stos budynku (>=2) otacza >= 3 różne kolory
       for (const [key, cell] of Object.entries(board)) {
         if (!cell || cell.type !== 'building' || (cell.height || 1) < 2) continue;
         const [c, r] = key.split('_').map(Number);
         const colors = new Set();
         for (const nk of getNeighborKeys(c, r)) {
-          const nCell = board[nk];
-          if (nCell && nCell.type) colors.add(nCell.type);
+          if (board[nk] && board[nk].type) colors.add(board[nk].type);
         }
         if (colors.size >= 3) score += 5;
       }
-
-      // 5. Woda: Strona A = rzeka, Strona B = wyspy
-      if (boardSide === 'B') {
-        score += computeIslandsCount(board, boardSide) * 5;
-      } else {
+      if (boardSide === 'B') score += computeIslandsCount(board, boardSide) * 5;
+      else {
         const len = computeLongestRiverLength(board);
         const riverTable = [0, 0, 2, 5, 8, 11, 15];
-        if (len <= 6) {
-          score += riverTable[len] || 0;
-        } else {
-          score += 15 + (len - 6) * 4;
-        }
+        score += len <= 6 ? (riverTable[len] || 0) : 15 + (len - 6) * 4;
       }
-
-      // 6. Karty zwierząt: najwyższe pole bez kostki (lub pełny wynik po ukończeniu)
-      const allAnimalCards = [
-        ...(player.completedAnimals || []),
-        ...(player.animals || [])
-      ];
-      for (const card of allAnimalCards) {
+      for (const card of [...(player.completedAnimals || []), ...(player.animals || [])]) {
         const placed = card.cubesPlaced || 0;
-        const maxC = card.maxCubes || 2;
         const pts = Array.isArray(card.points) ? card.points : [3, 7];
-        if (placed >= maxC) {
-          score += pts[1] ?? pts[0] ?? 0;
-        } else if (placed > 0) {
-          score += pts[0] ?? 0;
-        }
+        if (placed > 0) score += pts[Math.min(placed - 1, pts.length - 1)] ?? 0;
       }
-
       return score;
+    }
+
+    // Obrót wektora [kolumna, wiersz] o 60° (odbicia lustrzane są niedozwolone)
+    function rotateOffset(c, r) {
+      const s = r - c / 2;
+      return [-s, c + s / 2];
     }
 
     function cellMatchesCardPattern(board, card, key) {
       const cell = board[key];
       if (!cell || cell.hasAnimal) return false;
-      const fits = (c, r) => c.type === r.type && c.height === (r.type === 'building' ? 2 : r.h);
-      const [main, ...others] = card.pattern;
-      if (!fits(cell, main)) return false;
+      const fits = (c, r) => !!c && c.type === r.type && c.height === r.h;
       const [x, y] = key.split('_').map(Number);
-      return others.every(r => getNeighborKeys(x, y).some(n => board[n] && fits(board[n], r)));
+      let offsets = card.pattern.map(p => [p.dc, p.dr]);
+      for (let turn = 0; turn < 6; turn++) {
+        if (card.pattern.every((p, i) => fits(board[`${x + offsets[i][0]}_${y + offsets[i][1]}`], p))) return true;
+        offsets = offsets.map(([c, r]) => rotateOffset(c, r));
+      }
+      return false;
     }
 
     function countPlacedAnimals(player) {
       return Object.values(player.board).filter(c => c.hasAnimal).length;
     }
 
-      function isBoardFull(board) {
-      const cells = Object.values(board);
-      const emptyCount = cells.filter(c => !c.type).length;
-      return emptyCount <= 2;
+    function isBoardFull(board) {
+      return Object.values(board).filter(c => !c.type).length <= 2;
     }
 
     function showEndGameModal() {
       const modal = document.getElementById('modal-container');
       if (!modal || !gameState) return;
-
       const side = gameState.boardSide || 'A';
-      const p0 = gameState.players[0];
-      const p1 = gameState.players[1];
-      const c0 = countPlacedAnimals(p0);
-      const c1 = countPlacedAnimals(p1);
-      const winnerLabel = gameState.winnerName === 'Remis!'
-        ? 'Remis!'
-        : `Zwycięzca: ${gameState.winnerName || 'Nieznany'}`;
-
+      const p0 = gameState.players[0], p1 = gameState.players[1];
+      const c0 = countPlacedAnimals(p0), c1 = countPlacedAnimals(p1);
+      const winnerLabel = gameState.winnerName === 'Remis!' ? 'Remis!' : `Zwycięzca: ${gameState.winnerName || 'Nieznany'}`;
       modal.innerHTML = `
         <div class="w-full max-w-md bg-[#1a2234] border border-slate-700 rounded-2xl p-6 shadow-2xl text-slate-100">
           <div class="text-center mb-5">
@@ -755,87 +617,48 @@
             <p class="text-sm font-semibold text-amber-400 mt-1">${winnerLabel}</p>
             <p class="text-xs text-slate-400 mt-0.5">Planszetka: ${side === 'B' ? 'Strona B (Wyspy)' : 'Strona A (Rzeka)'}</p>
           </div>
-
           <div class="space-y-2.5 mb-5">
             ${[p0, p1].map((p, idx) => {
               const animalsCount = idx === 0 ? c0 : c1;
               const isWinner = gameState.winnerName === p.name;
               return `
-                <div class="flex items-center justify-between px-4 py-3 rounded-xl border ${
-                  isWinner
-                    ? 'border-amber-500/80 bg-amber-500/10'
-                    : 'border-slate-700 bg-[#131926]'
-                }">
+                <div class="flex items-center justify-between px-4 py-3 rounded-xl border ${isWinner ? 'border-amber-500/80 bg-amber-500/10' : 'border-slate-700 bg-[#131926]'}">
                   <div>
                     <div class="text-sm font-bold text-white flex items-center gap-2">
                       <span>${p.name}</span>
                       ${isWinner ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold">WYGRANA</span>' : ''}
                     </div>
-                    <div class="text-xs text-slate-400">
-                      Zwierzęta na planszy: <strong class="text-slate-200">${animalsCount}</strong> · Karty: <strong class="text-slate-200">${(p.animals || []).length}</strong>
-                    </div>
+                    <div class="text-xs text-slate-400">Zwierzęta na planszy: <strong class="text-slate-200">${animalsCount}</strong> · Karty: <strong class="text-slate-200">${(p.animals || []).length}</strong></div>
                   </div>
                   <div class="text-right">
                     <div class="text-xl font-extrabold text-amber-400">${p.score}</div>
                     <div class="text-[10px] uppercase tracking-wider text-slate-400">pkt</div>
                   </div>
-                </div>
-              `;
+                </div>`;
             }).join('')}
           </div>
-
           <div class="grid grid-cols-2 gap-2.5">
-            <button id="modal-play-again" type="button"
-              class="py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition cursor-pointer">
-              Zagraj ponownie
-            </button>
-            <button id="modal-to-lobby" type="button"
-              class="py-2.5 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold text-sm transition cursor-pointer">
-              Wróć do lobby
-            </button>
+            <button id="modal-play-again" type="button" class="py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition cursor-pointer">Zagraj ponownie</button>
+            <button id="modal-to-lobby" type="button" class="py-2.5 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold text-sm transition cursor-pointer">Wróć do lobby</button>
           </div>
-        </div>
-      `;
-
+        </div>`;
       modal.classList.remove('hidden');
-
-      const playAgainBtn = document.getElementById('modal-play-again');
-      if (playAgainBtn) {
-        playAgainBtn.onclick = () => {
-          modal.classList.add('hidden');
-          if (ui.mode === 'bot') {
-            startBotGame();
-          } else {
-            const p0Name = gameState.players[0]?.name || 'Gracz 1';
-            const p1Name = gameState.players[1]?.name || 'Gracz 2';
-            gameState = createInitialGameState(p0Name, p1Name, side, 'playing');
-            ui.viewingBoardIdx = null;
-            ui.selectedTokenIdx = 0;
-            ui.activeAnimalCardId = null;
-            syncStateToServer();
-          }
-        };
-      }
-
-      const lobbyBtn = document.getElementById('modal-to-lobby');
-      if (lobbyBtn) {
-        lobbyBtn.onclick = () => leaveToLobby();
-      }
+      document.getElementById('modal-play-again').onclick = () => {
+        modal.classList.add('hidden');
+        if (ui.mode === 'bot') startBotGame();
+        else {
+          gameState = createInitialGameState(gameState.players[0]?.name || 'Gracz 1', gameState.players[1]?.name || 'Gracz 2', side, 'playing');
+          ui.viewingBoardIdx = null; ui.selectedTokenIdx = 0; ui.activeAnimalCardId = null;
+          syncStateToServer();
+        }
+      };
+      document.getElementById('modal-to-lobby').onclick = () => leaveToLobby();
     }
 
     function cleanupRoomListeners() {
-      if (roomUnsubscribe) {
-        roomUnsubscribe();
-        roomUnsubscribe = null;
-      }
-      if (localChannel) {
-        localChannel.close();
-        localChannel = null;
-      }
-      if (localStorageListener) {
-        window.removeEventListener('storage', localStorageListener);
-        localStorageListener = null;
-      }
+      if (roomUnsubscribe) { roomUnsubscribe(); roomUnsubscribe = null; }
+      if (localChannel) { localChannel.close(); localChannel = null; }
+      if (localStorageListener) { window.removeEventListener('storage', localStorageListener); localStorageListener = null; }
     }
 
     function createInitialGameState(p0Name, p1Name, boardSide = 'A', status = 'playing') {
@@ -845,18 +668,9 @@
       const deck = shuffle(ANIMAL_CARDS).map(c => ({ ...c, cubesPlaced: 0 }));
       const availableCards = deck.splice(0, 5);
       return {
-        status,
-        boardSide,
-        turnIndex: 0,
-        pickedTokensThisTurn: false,
-        claimedAnimalThisTurn: false,
-        bagExhaustedEnd: false,
-        placingTokens: [],
-        bag,
-        tokenGroups,
-        cardDeck: deck,
-        availableCards,
-        winnerName: null,
+        status, boardSide, turnIndex: 0,
+        pickedTokensThisTurn: false, claimedAnimalThisTurn: false, bagExhaustedEnd: false,
+        placingTokens: [], bag, tokenGroups, cardDeck: deck, availableCards, winnerName: null,
         players: [
           { name: p0Name || 'Ja', score: 0, board: createEmptyBoard(boardSide), animals: [], completedAnimals: [] },
           { name: p1Name || 'Bot', score: 0, board: createEmptyBoard(boardSide), animals: [], completedAnimals: [] }
@@ -869,30 +683,18 @@
       if (ui.mode === 'online' && ui.roomCode) {
         if (ui.connectionType === 'firebase' && db && doc && setDoc) {
           try {
-            const ref = doc(db, 'ostoja_rooms', ui.roomCode);
-            await setDoc(ref, { payload: JSON.stringify(gameState), updatedAt: Date.now() });
-          } catch (e) {
-            console.warn('Błąd zapisu do Firestore:', e);
-            showToast('Błąd zapisu do Firestore: ' + (e?.code || e?.message || 'błąd'), 'warn');
-          }
-        } else {
-          saveLocalRoom(ui.roomCode, gameState);
-        }
+            await setDoc(doc(db, 'ostoja_rooms', ui.roomCode), { payload: JSON.stringify(gameState), updatedAt: Date.now() });
+          } catch (e) { showToast('Błąd zapisu do Firestore: ' + (e?.code || e?.message || 'błąd'), 'warn'); }
+        } else saveLocalRoom(ui.roomCode, gameState);
       }
     }
 
     function startBotGame() {
       cleanupRoomListeners();
-      ui.mode = 'bot';
-      ui.roomCode = null;
-      ui.playerIndex = 0;
-      ui.viewingBoardIdx = null;
-      ui.selectedTokenIdx = 0;
-      ui.activeAnimalCardId = null;
-      ui.botThinking = false;
+      ui.mode = 'bot'; ui.roomCode = null; ui.playerIndex = 0;
+      ui.viewingBoardIdx = null; ui.selectedTokenIdx = 0; ui.activeAnimalCardId = null; ui.botThinking = false;
       gameState = createInitialGameState(ui.nameInput || 'Ja', 'Bot', ui.boardSide || 'A', 'playing');
-      ui.screen = 'game';
-      render();
+      ui.screen = 'game'; render();
     }
 
     function subscribeLocalRoom(code) {
@@ -900,102 +702,54 @@
       if (typeof BroadcastChannel !== 'undefined') {
         localChannel = new BroadcastChannel('ostoja_rooms');
         localChannel.onmessage = (e) => {
-          if (e.data && e.data.type === 'ROOM_UPDATE' && e.data.code === code) {
-            gameState = e.data.state;
-            render();
-          }
+          if (e.data && e.data.type === 'ROOM_UPDATE' && e.data.code === code) { gameState = e.data.state; render(); }
         };
       }
       localStorageListener = (e) => {
-        if (e.key === LOCAL_ROOM_PREFIX + code && e.newValue) {
-          gameState = JSON.parse(e.newValue);
-          render();
-        }
+        if (e.key === LOCAL_ROOM_PREFIX + code && e.newValue) { gameState = JSON.parse(e.newValue); render(); }
       };
       window.addEventListener('storage', localStorageListener);
     }
 
     async function createOnlineRoom() {
       const code = generateRoomCode(4);
-      ui.mode = 'online';
-      ui.roomCode = code;
-      ui.playerIndex = 0;
-      ui.viewingBoardIdx = null;
-      ui.selectedTokenIdx = 0;
-      ui.activeAnimalCardId = null;
+      ui.mode = 'online'; ui.roomCode = code; ui.playerIndex = 0;
+      ui.viewingBoardIdx = null; ui.selectedTokenIdx = 0; ui.activeAnimalCardId = null;
       gameState = createInitialGameState(ui.nameInput || 'Gracz 1', 'Oczekiwanie...', ui.boardSide || 'A', 'waiting');
       ui.screen = 'game';
-
       if (ui.firebaseReady && db && doc && setDoc) {
         try {
-          const ref = doc(db, 'ostoja_rooms', code);
-          await setDoc(ref, { payload: JSON.stringify(gameState), updatedAt: Date.now() });
-          ui.connectionType = 'firebase';
-          subscribeToRoom(code);
-          render();
-          return;
-        } catch (err) {
-          console.warn('Błąd tworzenia pokoju w Firebase:', err);
-          ui.firebaseError = err?.code || err?.message || 'Błąd zapisu';
-          showToast('Błąd Firebase: ' + ui.firebaseError, 'warn');
-        }
+          await setDoc(doc(db, 'ostoja_rooms', code), { payload: JSON.stringify(gameState), updatedAt: Date.now() });
+          ui.connectionType = 'firebase'; subscribeToRoom(code); render(); return;
+        } catch (err) { ui.firebaseError = err?.code || err?.message || 'Błąd zapisu'; showToast('Błąd Firebase: ' + ui.firebaseError, 'warn'); }
       }
-      ui.connectionType = 'local';
-      saveLocalRoom(code, gameState);
-      subscribeLocalRoom(code);
-      render();
+      ui.connectionType = 'local'; saveLocalRoom(code, gameState); subscribeLocalRoom(code); render();
     }
 
     async function joinOnlineRoom() {
       const code = (ui.joinCodeInput || '').trim().toUpperCase();
       if (code === '0664') { cleanupRoomListeners(); ui.screen = 'lab'; ui.joinCodeInput = ''; return render(); }
       if (code.length < 4) return showToast('Wpisz poprawny kod pokoju.', 'warn');
-      ui.mode = 'online';
-      ui.roomCode = code;
-      ui.playerIndex = 1;
-      ui.viewingBoardIdx = null;
-      ui.selectedTokenIdx = 0;
-      ui.activeAnimalCardId = null;
-
+      ui.mode = 'online'; ui.roomCode = code; ui.playerIndex = 1;
+      ui.viewingBoardIdx = null; ui.selectedTokenIdx = 0; ui.activeAnimalCardId = null;
       if (ui.firebaseReady && db && doc && getDoc) {
         try {
           const ref = doc(db, 'ostoja_rooms', code);
           const snap = await getDoc(ref);
           if (!snap.exists()) return showToast('Nie znaleziono pokoju o tym kodzie.', 'warn');
           const raw = snap.data();
-          let data = null;
-          try {
-            data = typeof raw?.payload === 'string' ? JSON.parse(raw.payload) : raw;
-          } catch (parseErr) {
-            console.warn('Błąd parsowania payload pokoju:', parseErr);
-            return showToast('Uszkodzone dane pokoju w chmurze.', 'warn');
-          }
-          if (!data || !Array.isArray(data.players) || !data.players[1]) {
-            return showToast('Niepoprawna struktura pokoju.', 'warn');
-          }
-          data.players[1].name = ui.nameInput || 'Gracz 2';
-          data.status = 'playing';
+          const data = typeof raw?.payload === 'string' ? JSON.parse(raw.payload) : raw;
+          if (!data || !Array.isArray(data.players) || !data.players[1]) return showToast('Niepoprawna struktura pokoju.', 'warn');
+          data.players[1].name = ui.nameInput || 'Gracz 2'; data.status = 'playing';
           await setDoc(ref, { payload: JSON.stringify(data), updatedAt: Date.now() });
-          gameState = data;
-          ui.connectionType = 'firebase';
-          ui.screen = 'game';
-          subscribeToRoom(code);
-          render();
-          return;
-        } catch (err) {
-          console.warn('Błąd dołączania do pokoju w Firebase:', err);
-        }
+          gameState = data; ui.connectionType = 'firebase'; ui.screen = 'game'; subscribeToRoom(code); render(); return;
+        } catch (err) { console.warn('Błąd dołączania do pokoju w Firebase:', err); }
       }
       const localData = loadLocalRoom(code);
       if (!localData) return showToast('Nie znaleziono lokalnego pokoju o tym kodzie.', 'warn');
-      localData.players[1].name = ui.nameInput || 'Gracz 2';
-      localData.status = 'playing';
-      gameState = localData;
-      ui.connectionType = 'local';
-      ui.screen = 'game';
-      saveLocalRoom(code, gameState);
-      subscribeLocalRoom(code);
-      render();
+      localData.players[1].name = ui.nameInput || 'Gracz 2'; localData.status = 'playing';
+      gameState = localData; ui.connectionType = 'local'; ui.screen = 'game';
+      saveLocalRoom(code, gameState); subscribeLocalRoom(code); render();
     }
 
     async function initFirebase() {
@@ -1006,60 +760,31 @@
           import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
           import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
         ]);
-        doc = fsMod.doc;
-        setDoc = fsMod.setDoc;
-        getDoc = fsMod.getDoc;
-        updateDoc = fsMod.updateDoc;
-        onSnapshot = fsMod.onSnapshot;
-
-        app = initializeApp(firebaseConfig);
-        db = fsMod.getFirestore(app);
-        auth = authMod.getAuth(app);
+        doc = fsMod.doc; setDoc = fsMod.setDoc; getDoc = fsMod.getDoc; updateDoc = fsMod.updateDoc; onSnapshot = fsMod.onSnapshot;
+        app = initializeApp(firebaseConfig); db = fsMod.getFirestore(app); auth = authMod.getAuth(app);
         const authPromise = (typeof __initial_auth_token !== 'undefined' && __initial_auth_token)
-          ? authMod.signInWithCustomToken(auth, __initial_auth_token)
-          : authMod.signInAnonymously(auth);
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Firebase auth timeout')), 10000)
-        );
-        await Promise.race([authPromise, timeoutPromise]);
-        currentUser = auth.currentUser;
-        ui.firebaseError = '';
-        return !!currentUser;
+          ? authMod.signInWithCustomToken(auth, __initial_auth_token) : authMod.signInAnonymously(auth);
+        await Promise.race([authPromise, new Promise((_, r) => setTimeout(() => r(new Error('Firebase auth timeout')), 10000))]);
+        currentUser = auth.currentUser; ui.firebaseError = ''; return !!currentUser;
       } catch (err) {
-        console.warn('Firebase niedostępny — używam trybu lokalnego (karty przeglądarki):', err);
-        ui.firebaseError = err?.code || err?.message || 'Nieznany błąd Firebase';
-        return false;
+        ui.firebaseError = err?.code || err?.message || 'Nieznany błąd Firebase'; return false;
       }
     }
 
     function subscribeToRoom(code) {
       cleanupRoomListeners();
-      const ref = doc(db, 'ostoja_rooms', code);
-      roomUnsubscribe = onSnapshot(ref, (snap) => {
+      roomUnsubscribe = onSnapshot(doc(db, 'ostoja_rooms', code), (snap) => {
         if (!snap.exists()) return;
         const raw = snap.data();
-        try {
-          gameState = typeof raw?.payload === 'string' ? JSON.parse(raw.payload) : raw;
-        } catch (parseErr) {
-          console.warn('Błąd odczytu stanu pokoju:', parseErr);
-          return;
-        }
+        try { gameState = typeof raw?.payload === 'string' ? JSON.parse(raw.payload) : raw; } catch (e) { return; }
         render();
-      }, (err) => {
-        console.error('Błąd subskrypcji pokoju:', err);
-        showToast('Utracono połączenie z pokojem.', 'warn');
-      });
+      }, () => showToast('Utracono połączenie z pokojem.', 'warn'));
     }
 
     function leaveToLobby() {
       cleanupRoomListeners();
-      ui.screen = 'lobby';
-      ui.roomCode = null;
-      ui.viewingBoardIdx = null;
-      ui.activeAnimalCardId = null;
-      gameState = null;
-      document.getElementById('modal-container').classList.add('hidden');
-      render();
+      ui.screen = 'lobby'; ui.roomCode = null; ui.viewingBoardIdx = null; ui.activeAnimalCardId = null; gameState = null;
+      document.getElementById('modal-container').classList.add('hidden'); render();
     }
 
     function pickTokenGroup(groupIdx) {
@@ -1067,143 +792,86 @@
       if (gameState.pickedTokensThisTurn) return showToast('Możesz dobrać tylko jedną grupę żetonów w swojej turze.', 'warn');
       if (gameState.placingTokens.length > 0) return showToast('Najpierw połóż wszystkie wybrane żetony.', 'warn');
       const picked = gameState.tokenGroups[groupIdx];
-      if (!picked) return;
-      gameState.placingTokens = [...picked];
-      gameState.pickedTokensThisTurn = true;
-      gameState.tokenGroups[groupIdx] = [];
-
-          ui.selectedTokenIdx = 0;
-      ui.activeAnimalCardId = null;
-      syncStateToServer();
+      if (!picked || !picked.length) return;
+      gameState.placingTokens = [...picked]; gameState.pickedTokensThisTurn = true; gameState.tokenGroups[groupIdx] = [];
+      ui.selectedTokenIdx = 0; ui.activeAnimalCardId = null; syncStateToServer();
     }
 
-    function selectPlacingToken(idx) {
-      ui.selectedTokenIdx = idx;
-      ui.activeAnimalCardId = null;
-      render();
-    }
+    function selectPlacingToken(idx) { ui.selectedTokenIdx = idx; ui.activeAnimalCardId = null; render(); }
 
     function claimAnimalCard(idx) {
       if (!isMyTurn() || gameState.claimedAnimalThisTurn) return;
       const me = gameState.players[gameState.turnIndex];
       if (me.animals.length >= 4) return showToast('Masz już 4 aktywne karty.', 'warn');
-      takeCard(gameState, me, idx);
-      gameState.claimedAnimalThisTurn = true;
-      syncStateToServer();
+      takeCard(gameState, me, idx); gameState.claimedAnimalThisTurn = true; syncStateToServer();
     }
 
     function toggleActiveAnimalCard(cardId) {
       if (!isMyTurn()) return;
-      ui.activeAnimalCardId = ui.activeAnimalCardId === cardId ? null : cardId;
-      render();
+      ui.activeAnimalCardId = ui.activeAnimalCardId === cardId ? null : cardId; render();
     }
 
     function handleHexClick(cellKey) {
       if (!isMyTurn()) return;
       const meIdx = ui.mode === 'bot' ? 0 : ui.playerIndex;
       if (ui.viewingBoardIdx !== null && ui.viewingBoardIdx !== meIdx) {
-        showToast('Oglądasz planszę rywala (tylko do odczytu). Przełącz na "Twoja plansza".', 'warn');
-        return;
+        return showToast('Oglądasz planszę rywala (tylko do odczytu). Przełącz na "Twoja plansza".', 'warn');
       }
-      const me = gameState.players[gameState.turnIndex];
-      const cell = me.board[cellKey];
+      const me = gameState.players[gameState.turnIndex], cell = me.board[cellKey];
       if (!cell) return;
-
       if (ui.activeAnimalCardId) {
         const card = me.animals.find(a => a.id === ui.activeAnimalCardId);
         if (!card) return;
         if (card.cubesPlaced >= card.maxCubes) return showToast('Ta karta ma już komplet kostek.', 'warn');
         if (cellMatchesCardPattern(me.board, card, cellKey, gameState.boardSide || 'A')) {
-          cell.hasAnimal = true;
-          cell.animalEmoji = card.emoji;
-          cell.animalCardId = card.id;
+          cell.hasAnimal = true; cell.animalEmoji = card.emoji; cell.animalCardId = card.id;
           card.cubesPlaced = (card.cubesPlaced || 0) + 1;
           if (card.cubesPlaced >= (card.maxCubes || 2)) {
             if (!Array.isArray(me.completedAnimals)) me.completedAnimals = [];
             me.completedAnimals.push({ ...card });
             me.animals = me.animals.filter(a => a.id !== card.id);
             showToast(`Ukończono kartę: ${card.name}! Zwolniono miejsce na nową kartę.`, 'success');
-          } else {
-            showToast(`Umieszczono zwierzę: ${card.name}!`, 'success');
-          }
+          } else showToast(`Umieszczono zwierzę: ${card.name}!`, 'success');
           me.score = calculateScore(me, gameState.boardSide || 'A');
-          ui.activeAnimalCardId = null;
-          syncStateToServer();
-        } else {
-          showToast('To pole nie spełnia wzorca wybranego zwierzęcia.', 'warn');
-        }
+          ui.activeAnimalCardId = null; syncStateToServer();
+        } else showToast('To pole nie spełnia wzorca wybranego zwierzęcia.', 'warn');
         return;
       }
-
-      if (gameState.placingTokens.length === 0) {
-        showToast('Najpierw wybierz grupę 3 żetonów powyżej.', 'warn');
-        return;
-      }
+      if (gameState.placingTokens.length === 0) return showToast('Najpierw wybierz grupę 3 żetonów powyżej.', 'warn');
       const tokenIdx = Math.min(ui.selectedTokenIdx, gameState.placingTokens.length - 1);
       const tokenType = gameState.placingTokens[tokenIdx];
-      if (!canPlaceToken(cell, tokenType)) {
-        showToast('Nie można położyć tego żetonu na tym polu.', 'warn');
-        return;
-      }
-
+      if (!canPlaceToken(cell, tokenType)) return showToast('Nie można położyć tego żetonu na tym polu.', 'warn');
       applyTokenToCell(cell, tokenType);
       ui.lastPlacedAnim = { key: cellKey, type: tokenType, height: cell.height, id: Date.now() };
       gameState.placingTokens.splice(tokenIdx, 1);
       me.score = calculateScore(me, gameState.boardSide || 'A');
-
-      if (gameState.placingTokens.length === 0) {
-        ui.selectedTokenIdx = 0;
-        showToast('Położono wszystkie żetony! Możesz jeszcze dobrać zwierzę lub kliknąć „Zakończ turę”.', 'info');
-        syncStateToServer();
-      } else {
-        ui.selectedTokenIdx = 0;
-        syncStateToServer();
-      }
+      if (gameState.placingTokens.length === 0) showToast('Położono wszystkie żetony! Możesz jeszcze dobrać zwierzę lub kliknąć „Zakończ turę”.', 'info');
+      ui.selectedTokenIdx = 0; syncStateToServer();
     }
 
     function endTurn() {
-      gameState.pickedTokensThisTurn = false;
-      gameState.claimedAnimalThisTurn = false;
-      ui.activeAnimalCardId = null;
-      gameState.placingTokens = [];
-      refill(gameState);
-
+      gameState.pickedTokensThisTurn = false; gameState.claimedAnimalThisTurn = false;
+      ui.activeAnimalCardId = null; gameState.placingTokens = []; refill(gameState);
       if (gameState.turnIndex === 1 && (gameState.bagExhaustedEnd || gameState.players.some(p => isBoardFull(p.board)))) {
         gameState.status = 'finished';
-        const side = gameState.boardSide || 'A';
-        const p0 = gameState.players[0];
-        const p1 = gameState.players[1];
-        p0.score = calculateScore(p0, side);
-        p1.score = calculateScore(p1, side);
-        if (p0.score !== p1.score) {
-          gameState.winnerName = p0.score > p1.score ? p0.name : p1.name;
-        } else {
-          const c0 = countPlacedAnimals(p0);
-          const c1 = countPlacedAnimals(p1);
+        const side = gameState.boardSide || 'A', p0 = gameState.players[0], p1 = gameState.players[1];
+        p0.score = calculateScore(p0, side); p1.score = calculateScore(p1, side);
+        if (p0.score !== p1.score) gameState.winnerName = p0.score > p1.score ? p0.name : p1.name;
+        else {
+          const c0 = countPlacedAnimals(p0), c1 = countPlacedAnimals(p1);
           gameState.winnerName = c0 === c1 ? 'Remis!' : (c0 > c1 ? p0.name : p1.name);
         }
-        syncStateToServer();
-        showEndGameModal();
-        return;
+        syncStateToServer(); showEndGameModal(); return;
       }
-
-      gameState.turnIndex = gameState.turnIndex === 0 ? 1 : 0;
-      syncStateToServer();
-
-      if (ui.mode === 'bot' && gameState.turnIndex === 1 && gameState.status === 'playing') {
-        runBotTurn();
-      }
+      gameState.turnIndex = gameState.turnIndex === 0 ? 1 : 0; syncStateToServer();
+      if (ui.mode === 'bot' && gameState.turnIndex === 1 && gameState.status === 'playing') runBotTurn();
     }
 
     function runBotTurn() {
-      const G = gameState;
-      ui.botThinking = true;
-      render();
+      const G = gameState; ui.botThinking = true; render();
       setTimeout(() => {
         if (gameState !== G || G.status !== 'playing') return;
-        aiTurn(G, 1, 0);
-        ui.botThinking = false;
-        endTurn();
+        aiTurn(G, 1, 0); ui.botThinking = false; endTurn();
       }, 600);
     }
 
@@ -1228,279 +896,130 @@
       const angles = [0, 60, 120, 180, 240, 300].map(a => (Math.PI / 180) * a);
       const topPts = angles.map(a => ({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) }));
       const botPts = topPts.map(p => ({ x: p.x, y: p.y + thickness }));
-
-      const sideColorLeft = darkenHex(topFill, 0.74);
-      const sideColorMid = darkenHex(topFill, 0.62);
-      const sideColorRight = darkenHex(topFill, 0.52);
-
-      // Przednie ścianki (krawędzie 0-1, 1-2, 2-3 dla płasko-górnego heksu)
       const face0 = `${topPts[0].x.toFixed(1)},${topPts[0].y.toFixed(1)} ${topPts[1].x.toFixed(1)},${topPts[1].y.toFixed(1)} ${botPts[1].x.toFixed(1)},${botPts[1].y.toFixed(1)} ${botPts[0].x.toFixed(1)},${botPts[0].y.toFixed(1)}`;
       const face1 = `${topPts[1].x.toFixed(1)},${topPts[1].y.toFixed(1)} ${topPts[2].x.toFixed(1)},${topPts[2].y.toFixed(1)} ${botPts[2].x.toFixed(1)},${botPts[2].y.toFixed(1)} ${botPts[1].x.toFixed(1)},${botPts[1].y.toFixed(1)}`;
       const face2 = `${topPts[2].x.toFixed(1)},${topPts[2].y.toFixed(1)} ${topPts[3].x.toFixed(1)},${topPts[3].y.toFixed(1)} ${botPts[3].x.toFixed(1)},${botPts[3].y.toFixed(1)} ${botPts[2].x.toFixed(1)},${botPts[2].y.toFixed(1)}`;
-      const topPoly = topPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-
       return `
-        <polygon points="${face2}" fill="${sideColorLeft}" stroke="rgba(0,0,0,0.22)" stroke-width="0.8" />
-        <polygon points="${face1}" fill="${sideColorMid}" stroke="rgba(0,0,0,0.22)" stroke-width="0.8" />
-        <polygon points="${face0}" fill="${sideColorRight}" stroke="rgba(0,0,0,0.22)" stroke-width="0.8" />
-        <polygon class="hex-poly" points="${topPoly}" fill="${topFill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${dash}" />
-      `;
+        <polygon points="${face2}" fill="${darkenHex(topFill, 0.74)}" stroke="rgba(0,0,0,0.22)" stroke-width="0.8" />
+        <polygon points="${face1}" fill="${darkenHex(topFill, 0.62)}" stroke="rgba(0,0,0,0.22)" stroke-width="0.8" />
+        <polygon points="${face0}" fill="${darkenHex(topFill, 0.52)}" stroke="rgba(0,0,0,0.22)" stroke-width="0.8" />
+        <polygon class="hex-poly" points="${topPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}" fill="${topFill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${dash}" />`;
     }
 
     function renderHexBoardSVG(board, activeCard = null, boardSide = 'A') {
       const coords = getBoardCoords(boardSide);
-      const R = boardSide === 'B' ? 34 : 42;
-      const H = Math.sqrt(3) * R;
-      const dx = 1.5 * R;
-      const padX = 52;
-      const padY = 58;
+      const R = boardSide === 'B' ? 34 : 42, H = Math.sqrt(3) * R, dx = 1.5 * R, padX = 52, padY = 58;
       const minX = Math.min(...coords.map(([c]) => padX + c * dx - R));
       const minY = Math.min(...coords.map(([c, r]) => padY + r * H - H / 2));
       const maxX = Math.max(...coords.map(([c]) => padX + c * dx + R));
       const maxY = Math.max(...coords.map(([c, r]) => padY + r * H + H / 2));
-      const offsetX = padX - minX;
-      const offsetY = padY - minY;
-      const width = (maxX - minX) + padX * 2;
-      const height = (maxY - minY) + padY * 2 + 24;
-
-      // Sortowanie od góry do dołu (painter's algorithm), aby wyższe stosy nie były zasłaniane
+      const offsetX = padX - minX, offsetY = padY - minY;
+      const width = (maxX - minX) + padX * 2, height = (maxY - minY) + padY * 2 + 24;
       const sortedCoords = [...coords].sort((a, b) => a[1] - b[1]);
-
       let hexesMarkup = '';
       for (const [col, row] of sortedCoords) {
-        const cx = padX + col * dx + offsetX;
-        const cy = padY + row * H + offsetY;
-        const key = `${col}_${row}`;
-        const cell = board[key] || { type: null, height: 0, stack: [], hasAnimal: false };
+        const cx = padX + col * dx + offsetX, cy = padY + row * H + offsetY;
+        const key = `${col}_${row}`, cell = board[key] || { type: null, height: 0, stack: [], hasAnimal: false };
         const tInfo = cell.type ? TOKEN_TYPES[cell.type] : null;
         const isValidAnimalSpot = activeCard && cellMatchesCardPattern(board, activeCard, key, boardSide);
-
         const baseFill = boardSide === 'B' ? '#efe3c8' : '#5c6f89';
         const baseStroke = isValidAnimalSpot ? '#f59e0b' : (boardSide === 'B' ? '#99f6e4' : '#f59e0b');
-        const baseStrokeW = isValidAnimalSpot ? 3.5 : 1.6;
-        const baseDash = !tInfo && boardSide === 'B' ? '5 3' : 'none';
-
         const isJustPlaced = ui.lastPlacedAnim && ui.lastPlacedAnim.key === key && (Date.now() - ui.lastPlacedAnim.id < 1100);
         const animType = isJustPlaced ? ui.lastPlacedAnim.type : null;
-        let animClass = '';
-        if (animType === 'water') animClass = 'anim-water';
-        else if (animType === 'mountain') animClass = 'anim-mountain';
-        else if (animType === 'tree' || animType === 'trunk') animClass = 'anim-forest';
-        else if (animType === 'building') animClass = 'anim-building';
-        else if (animType === 'field') animClass = 'anim-field';
-
-        let cellLayers = drawHexCylinder25D(
-          cx,
-          cy,
-          R,
-          9,
-          baseFill,
-          baseStroke,
-          baseStrokeW,
-          baseDash
-        );
-
+        let animClass = animType === 'water' ? 'anim-water' : animType === 'mountain' ? 'anim-mountain' : (animType === 'tree' || animType === 'trunk') ? 'anim-forest' : animType === 'building' ? 'anim-building' : animType === 'field' ? 'anim-field' : '';
+        let cellLayers = drawHexCylinder25D(cx, cy, R, 9, baseFill, baseStroke, isValidAnimalSpot ? 3.5 : 1.6, !tInfo && boardSide === 'B' ? '5 3' : 'none');
         if (tInfo) {
-          const stack = Array.isArray(cell.stack) && cell.stack.length > 0
-            ? cell.stack
-            : Array(cell.height || 1).fill(cell.type);
+          const stack = Array.isArray(cell.stack) && cell.stack.length > 0 ? cell.stack : Array(cell.height || 1).fill(cell.type);
           const hasWater = cell.type === 'water' || stack.includes('water');
           const hasField = cell.type === 'field' || stack.includes('field');
           const mountainCount = stack.filter(s => s === 'mountain').length;
           const hasTrunkBase = stack.includes('trunk');
           const treeCount = stack.filter(s => s === 'tree').length;
           const buildingCount = stack.filter(s => s === 'building').length;
-
           let terrainMarkup = '';
-
-          // 1. WODA — wykopane koryto wtopione w planszę + zalanie (bez łączenia sąsiednich pól)
           if (hasWater) {
-            const floodClass = animType === 'water' ? 'anim-water-flood' : '';
             terrainMarkup += `
               <polygon points="${flatHexPoints(cx, cy + 2, R - 2)}" fill="#071524" stroke="#020b14" stroke-width="2.2" />
               <polygon points="${flatHexPoints(cx, cy + 4, R - 6)}" fill="#0f2942" stroke="#1e3a5f" stroke-width="1.2" />
-              <g class="${floodClass}">
+              <g class="${animType === 'water' ? 'anim-water-flood' : ''}">
                 <polygon points="${flatHexPoints(cx, cy + 4, R - 8)}" fill="#0369a1" stroke="#0284c7" stroke-width="1.4" />
                 <polygon points="${flatHexPoints(cx, cy + 5, R - 13)}" fill="#0ea5e9" opacity="0.94" />
                 <path d="M${cx - 20} ${cy + 1} Q${cx - 8} ${cy - 5} ${cx + 4} ${cy + 1} T${cx + 21} ${cy + 1}" fill="none" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round" opacity="0.95" />
                 <path d="M${cx - 16} ${cy + 11} Q${cx - 3} ${cy + 5} ${cx + 9} ${cy + 11} T${cx + 19} ${cy + 11}" fill="none" stroke="#bae6fd" stroke-width="2" stroke-linecap="round" opacity="0.85" />
-              </g>
-            `;
+              </g>`;
           } else {
-            // Wspólny klocek 2.5D pod obiekty (piętrowy dla wysokości stosu)
             const blockCount = Math.max(1, cell.height || 1);
-            const blockColors = {
-              mountain: '#64748b',
-              trunk: '#92400e',
-              tree: '#15803d',
-              field: '#eab308',
-              building: '#b91c1c'
-            };
+            const blockColors = { mountain: '#64748b', trunk: '#92400e', tree: '#15803d', field: '#eab308', building: '#b91c1c' };
             const baseBlockColor = blockColors[cell.type] || '#64748b';
             for (let layer = 0; layer < blockCount; layer++) {
-              const ly = cy - layer * 10;
-              const layerTint = layer === blockCount - 1 ? baseBlockColor : darkenHex(baseBlockColor, 0.78);
-              terrainMarkup += drawHexCylinder25D(
-                cx,
-                ly - 2,
-                R - 5 - layer * 1.2,
-                10,
-                layerTint,
-                'rgba(15,23,42,0.45)',
-                1.2
-              );
+              terrainMarkup += drawHexCylinder25D(cx, cy - layer * 10 - 2, R - 5 - layer * 1.2, 10, layer === blockCount - 1 ? baseBlockColor : darkenHex(baseBlockColor, 0.78), 'rgba(15,23,42,0.45)', 1.2);
             }
           }
-
           const stackLift = hasWater ? 0 : Math.max(0, (cell.height || 1) - 1) * 10;
-
-          // 2. ŁĄKA — żółta darń na klocku 2.5D z kępkami kwiatów i trawy
           if (hasField) {
             const fy = cy - stackLift;
             terrainMarkup += `
               <polygon points="${flatHexPoints(cx, fy - 2, R - 8)}" fill="#facc15" stroke="#a16207" stroke-width="1.4" />
-              <ellipse cx="${cx - 12}" cy="${fy - 8}" rx="6.5" ry="4.2" fill="#fef9c3" opacity="0.95" />
-              <circle cx="${cx - 12}" cy="${fy - 8}" r="2.3" fill="#ea580c" />
-              <ellipse cx="${cx + 11}" cy="${fy - 6}" rx="6" ry="4" fill="#fbcfe8" opacity="0.95" />
-              <circle cx="${cx + 11}" cy="${fy - 6}" r="2.1" fill="#ca8a04" />
-              <ellipse cx="${cx + 1}" cy="${fy + 7}" rx="7" ry="4.2" fill="#ffffff" opacity="0.95" />
-              <circle cx="${cx + 1}" cy="${fy + 7}" r="2.2" fill="#f97316" />
-              <path d="M${cx - 6} ${fy} l-2.5 -7 M${cx - 6} ${fy} l2.5 -8" stroke="#fef08a" stroke-width="1.6" stroke-linecap="round" />
-            `;
+              <ellipse cx="${cx - 12}" cy="${fy - 8}" rx="6.5" ry="4.2" fill="#fef9c3" opacity="0.95" /><circle cx="${cx - 12}" cy="${fy - 8}" r="2.3" fill="#ea580c" />
+              <ellipse cx="${cx + 11}" cy="${fy - 6}" rx="6" ry="4" fill="#fbcfe8" opacity="0.95" /><circle cx="${cx + 11}" cy="${fy - 6}" r="2.1" fill="#ca8a04" />
+              <ellipse cx="${cx + 1}" cy="${fy + 7}" rx="7" ry="4.2" fill="#ffffff" opacity="0.95" /><circle cx="${cx + 1}" cy="${fy + 7}" r="2.2" fill="#f97316" />`;
           }
-
-          // 3. GÓRY — masywy skalne 2.5D na klocku skalnym
           if (mountainCount > 0) {
-            const scale = 0.82 + mountainCount * 0.13;
-            const gy = cy - stackLift;
-            const peakY = gy - 22 - mountainCount * 8;
-            const baseY = gy + 11;
-            terrainMarkup += `
-              <g transform="translate(${cx}, ${baseY}) scale(${scale}) translate(${-cx}, ${-baseY})">
-                <polygon points="${cx - 29},${baseY} ${cx - 11},${peakY + 12} ${cx + 6},${baseY}" fill="#475569" stroke="#1e293b" stroke-width="1.3" />
-                <polygon points="${cx - 4},${baseY} ${cx + 12},${peakY + 16} ${cx + 28},${baseY}" fill="#334155" stroke="#0f172a" stroke-width="1.3" />
-                <polygon points="${cx - 22},${baseY + 1} ${cx - 1},${peakY} ${cx + 20},${baseY + 1}" fill="#94a3b8" stroke="#1e293b" stroke-width="1.4" />
-                <polygon points="${cx - 1},${peakY} ${cx + 20},${baseY + 1} ${cx + 6},${baseY + 1}" fill="#64748b" />
-                <polygon points="${cx - 1},${peakY} ${cx - 9},${peakY + 13} ${cx - 1},${peakY + 10} ${cx + 7},${peakY + 13}" fill="#f8fafc" />
-              </g>
-            `;
+            const scale = 0.82 + mountainCount * 0.13, gy = cy - stackLift, peakY = gy - 22 - mountainCount * 8, baseY = gy + 11;
+            terrainMarkup += `<g transform="translate(${cx}, ${baseY}) scale(${scale}) translate(${-cx}, ${-baseY})">
+              <polygon points="${cx - 29},${baseY} ${cx - 11},${peakY + 12} ${cx + 6},${baseY}" fill="#475569" stroke="#1e293b" stroke-width="1.3" />
+              <polygon points="${cx - 4},${baseY} ${cx + 12},${peakY + 16} ${cx + 28},${baseY}" fill="#334155" stroke="#0f172a" stroke-width="1.3" />
+              <polygon points="${cx - 22},${baseY + 1} ${cx - 1},${peakY} ${cx + 20},${baseY + 1}" fill="#94a3b8" stroke="#1e293b" stroke-width="1.4" />
+              <polygon points="${cx - 1},${peakY} ${cx + 20},${baseY + 1} ${cx + 6},${baseY + 1}" fill="#64748b" />
+              <polygon points="${cx - 1},${peakY} ${cx - 9},${peakY + 13} ${cx - 1},${peakY + 10} ${cx + 7},${peakY + 13}" fill="#f8fafc" />
+            </g>`;
           }
-
-          // 4. PIEŃ — ścięty pień drzewa jako klocek 2.5D
           if (hasTrunkBase) {
             const py = cy - stackLift;
-            terrainMarkup += `
-              <ellipse cx="${cx}" cy="${py + 8}" rx="18" ry="8" fill="#451a03" opacity="0.55" />
+            terrainMarkup += `<ellipse cx="${cx}" cy="${py + 8}" rx="18" ry="8" fill="#451a03" opacity="0.55" />
               <path d="M${cx - 15} ${py - 7} L${cx - 15} ${py + 8} A15 6.5 0 0 0 ${cx + 15} ${py + 8} L${cx + 15} ${py - 7} Z" fill="#78350f" stroke="#451a03" stroke-width="1.4" />
               <ellipse cx="${cx}" cy="${py - 7}" rx="15" ry="6.5" fill="#d97706" stroke="#fde68a" stroke-width="1.4" />
-              <ellipse cx="${cx}" cy="${py - 7}" rx="9" ry="3.8" fill="none" stroke="#78350f" stroke-width="1.3" />
-            `;
+              <ellipse cx="${cx}" cy="${py - 7}" rx="9" ry="3.8" fill="none" stroke="#78350f" stroke-width="1.3" />`;
           }
-
-          // 5. LAS — drzewa / krzewy 2.5D osadzone na klocku
           if (treeCount > 0) {
             const tyBase = cy - stackLift;
-            if (treeCount === 1 && !hasTrunkBase) {
-              terrainMarkup += `
-                <ellipse cx="${cx}" cy="${tyBase + 9}" rx="19" ry="7.5" fill="#14532d" opacity="0.5" />
-                <circle cx="${cx - 12}" cy="${tyBase + 1}" r="11.5" fill="#15803d" stroke="#14532d" stroke-width="1.3" />
-                <circle cx="${cx + 12}" cy="${tyBase + 2}" r="11" fill="#166534" stroke="#14532d" stroke-width="1.3" />
-                <circle cx="${cx}" cy="${tyBase - 7}" r="14.5" fill="#22c55e" stroke="#14532d" stroke-width="1.4" />
-                <circle cx="${cx - 4}" cy="${tyBase - 11}" r="4.8" fill="#86efac" opacity="0.65" />
-              `;
-            } else {
-              const trees = treeCount === 1
-                ? [{ x: cx, y: tyBase - 8, s: 1.08 }]
-                : treeCount === 2
-                  ? [{ x: cx - 12, y: tyBase - 2, s: 0.95 }, { x: cx + 12, y: tyBase - 6, s: 1.08 }]
-                  : [{ x: cx - 15, y: tyBase, s: 0.88 }, { x: cx + 15, y: tyBase, s: 0.9 }, { x: cx, y: tyBase - 13, s: 1.16 }];
-              for (const tr of trees) {
-                const ty = tr.y - (hasTrunkBase ? 6 : 0);
-                terrainMarkup += `
-                  <g transform="translate(${tr.x}, ${ty + 14}) scale(${tr.s}) translate(${-tr.x}, ${-(ty + 14)})">
-                    <ellipse cx="${tr.x}" cy="${ty + 14}" rx="10.5" ry="4.2" fill="#0f172a" opacity="0.38" />
-                    <rect x="${tr.x - 3.6}" y="${ty + 1}" width="7.2" height="13" rx="1.5" fill="#78350f" stroke="#451a03" stroke-width="1.1" />
-                    <polygon points="${tr.x},${ty - 25} ${tr.x - 14.5},${ty - 2} ${tr.x + 14.5},${ty - 2}" fill="#15803d" stroke="#14532d" stroke-width="1.2" />
-                    <polygon points="${tr.x},${ty - 14} ${tr.x - 16.5},${ty + 6} ${tr.x + 16.5},${ty + 6}" fill="#22c55e" stroke="#14532d" stroke-width="1.3" />
-                    <polygon points="${tr.x},${ty - 14} ${tr.x + 6.5},${ty + 6} ${tr.x + 16.5},${ty + 6}" fill="#14532d" opacity="0.34" />
-                  </g>
-                `;
-              }
+            const trees = treeCount === 1 ? [{ x: cx, y: tyBase - 8, s: 1.08 }] : treeCount === 2 ? [{ x: cx - 12, y: tyBase - 2, s: 0.95 }, { x: cx + 12, y: tyBase - 6, s: 1.08 }] : [{ x: cx - 15, y: tyBase, s: 0.88 }, { x: cx + 15, y: tyBase, s: 0.9 }, { x: cx, y: tyBase - 13, s: 1.16 }];
+            for (const tr of trees) {
+              const ty = tr.y - (hasTrunkBase ? 6 : 0);
+              terrainMarkup += `<g transform="translate(${tr.x}, ${ty + 14}) scale(${tr.s}) translate(${-tr.x}, ${-(ty + 14)})">
+                <ellipse cx="${tr.x}" cy="${ty + 14}" rx="10.5" ry="4.2" fill="#0f172a" opacity="0.38" />
+                <rect x="${tr.x - 3.6}" y="${ty + 1}" width="7.2" height="13" rx="1.5" fill="#78350f" stroke="#451a03" stroke-width="1.1" />
+                <polygon points="${tr.x},${ty - 25} ${tr.x - 14.5},${ty - 2} ${tr.x + 14.5},${ty - 2}" fill="#15803d" stroke="#14532d" stroke-width="1.2" />
+                <polygon points="${tr.x},${ty - 14} ${tr.x - 16.5},${ty + 6} ${tr.x + 16.5},${ty + 6}" fill="#22c55e" stroke="#14532d" stroke-width="1.3" />
+              </g>`;
             }
           }
-
-          // 6. BUDYNKI — domki 2.5D z dachem i ścianami na klocku
           if (buildingCount > 0) {
             const byBase = cy - stackLift;
-            const houses = buildingCount === 1
-              ? [{ x: cx, y: byBase - 9, s: 1.08 }]
-              : [{ x: cx - 12, y: byBase - 2, s: 0.88 }, { x: cx + 11, y: byBase - 11, s: 0.98 }];
+            const houses = buildingCount === 1 ? [{ x: cx, y: byBase - 9, s: 1.08 }] : [{ x: cx - 12, y: byBase - 2, s: 0.88 }, { x: cx + 11, y: byBase - 11, s: 0.98 }];
             for (const h of houses) {
-              terrainMarkup += `
-                <g transform="translate(${h.x}, ${h.y + 14}) scale(${h.s}) translate(${-h.x}, ${-(h.y + 14)})">
-                  <ellipse cx="${h.x}" cy="${h.y + 15}" rx="15.5" ry="5.8" fill="#0f172a" opacity="0.42" />
-                  <rect x="${h.x - 13}" y="${h.y - 2}" width="26" height="16" rx="2" fill="#f1f5f9" stroke="#334155" stroke-width="1.3" />
-                  <polygon points="${h.x - 16.5},${h.y - 1} ${h.x},${h.y - 17.5} ${h.x + 16.5},${h.y - 1}" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.4" />
-                  <rect x="${h.x - 3.5}" y="${h.y + 5}" width="7" height="9" rx="1" fill="#78350f" />
-                  <rect x="${h.x - 10}" y="${h.y + 2}" width="4.5" height="4.5" rx="0.7" fill="#38bdf8" />
-                  <rect x="${h.x + 5.5}" y="${h.y + 2}" width="4.5" height="4.5" rx="0.7" fill="#38bdf8" />
-                </g>
-              `;
+              terrainMarkup += `<g transform="translate(${h.x}, ${h.y + 14}) scale(${h.s}) translate(${-h.x}, ${-(h.y + 14)})">
+                <ellipse cx="${h.x}" cy="${h.y + 15}" rx="15.5" ry="5.8" fill="#0f172a" opacity="0.42" />
+                <rect x="${h.x - 13}" y="${h.y - 2}" width="26" height="16" rx="2" fill="#f1f5f9" stroke="#334155" stroke-width="1.3" />
+                <polygon points="${h.x - 16.5},${h.y - 1} ${h.x},${h.y - 17.5} ${h.x + 16.5},${h.y - 1}" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.4" />
+                <rect x="${h.x - 3.5}" y="${h.y + 5}" width="7" height="9" rx="1" fill="#78350f" />
+                <rect x="${h.x - 10}" y="${h.y + 2}" width="4.5" height="4.5" rx="0.7" fill="#38bdf8" />
+                <rect x="${h.x + 5.5}" y="${h.y + 2}" width="4.5" height="4.5" rx="0.7" fill="#38bdf8" />
+              </g>`;
             }
           }
-
           const topY = cy - stackLift - (hasWater ? 0 : 12);
-
-          // Dodatkowe efekty wizualne dla świeżo postawionych obiektów
-          if (animType === 'water') {
-            terrainMarkup += `
-              <circle class="anim-water-ripple" cx="${cx}" cy="${cy + 4}" r="6" fill="none" stroke="#e0f2fe" stroke-width="2.5" pointer-events="none" />
-              <circle class="anim-dirt-1" cx="${cx - 10}" cy="${cy}" r="3.4" fill="#92400e" stroke="#451a03" stroke-width="0.9" pointer-events="none" />
-              <circle class="anim-dirt-2" cx="${cx + 10}" cy="${cy - 2}" r="3" fill="#78350f" stroke="#451a03" stroke-width="0.9" pointer-events="none" />
-              <circle class="anim-dirt-3" cx="${cx}" cy="${cy + 4}" r="3.8" fill="#b45309" stroke="#451a03" stroke-width="0.9" pointer-events="none" />
-              <circle class="anim-dirt-4" cx="${cx + 14}" cy="${cy + 5}" r="2.8" fill="#78350f" stroke="#451a03" stroke-width="0.9" pointer-events="none" />
-            `;
-          } else if (animType === 'field') {
-            terrainMarkup += `
-              <circle class="anim-pollen-1" cx="${cx - 8}" cy="${cy - 4}" r="2.6" fill="#fef08a" pointer-events="none" />
-              <circle class="anim-pollen-2" cx="${cx + 4}" cy="${cy - 8}" r="2.2" fill="#fde047" pointer-events="none" />
-              <circle class="anim-pollen-3" cx="${cx + 12}" cy="${cy - 2}" r="2.4" fill="#ffffff" pointer-events="none" />
-            `;
-          } else if (animType === 'building') {
-            terrainMarkup += `<text class="anim-building" x="${cx}" y="${topY - 12}" text-anchor="middle" font-size="11" pointer-events="none">🧱</text>`;
-          }
-
           if (cell.hasAnimal) {
-            terrainMarkup += `
-              <g transform="translate(${cx}, ${topY - 18})">
-                <circle cx="0" cy="0" r="13" fill="#131926" stroke="#f59e0b" stroke-width="2" />
-                <text x="0" y="5" text-anchor="middle" font-size="16" pointer-events="none">${cell.animalEmoji}</text>
-              </g>
-            `;
+            terrainMarkup += `<g transform="translate(${cx}, ${topY - 18})"><circle cx="0" cy="0" r="13" fill="#131926" stroke="#f59e0b" stroke-width="2" /><text x="0" y="5" text-anchor="middle" font-size="16" pointer-events="none">${cell.animalEmoji}</text></g>`;
           }
-
           if (cell.height > 1) {
-            terrainMarkup += `
-              <circle cx="${cx + 21}" cy="${topY - 14}" r="9.5" fill="#131926" stroke="#f59e0b" stroke-width="1.5" />
-              <text x="${cx + 21}" y="${topY - 10}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#f8fafc">${cell.height}</text>
-            `;
+            terrainMarkup += `<circle cx="${cx + 21}" cy="${topY - 14}" r="9.5" fill="#131926" stroke="#f59e0b" stroke-width="1.5" /><text x="${cx + 21}" y="${topY - 10}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#f8fafc">${cell.height}</text>`;
           }
-
           cellLayers += animClass ? `<g class="${animClass}">${terrainMarkup}</g>` : terrainMarkup;
         }
-
-        hexesMarkup += `
-          <g class="hex-group ${isValidAnimalSpot ? 'hex-valid-highlight' : ''}" data-hex="${key}">
-            ${cellLayers}
-          </g>
-        `;
+        hexesMarkup += `<g class="hex-group ${isValidAnimalSpot ? 'hex-valid-highlight' : ''}" data-hex="${key}">${cellLayers}</g>`;
       }
-
-      return `
-        <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto max-h-full mx-auto block select-none ${boardSide === 'B' ? 'rounded-2xl bg-gradient-to-br from-teal-800/85 via-cyan-900/85 to-emerald-950/90 p-2 border border-teal-500/50 shadow-inner' : ''}">
-          ${hexesMarkup}
-        </svg>
-      `;
+      return `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto max-h-full mx-auto block select-none ${boardSide === 'B' ? 'rounded-2xl bg-gradient-to-br from-teal-800/85 via-cyan-900/85 to-emerald-950/90 p-2 border border-teal-500/50 shadow-inner' : ''}">${hexesMarkup}</svg>`;
     }
 
     function drawTokenModelSVG(type, size = 28) {
@@ -1512,104 +1031,57 @@
         field: { top: '#facc15', edge: '#fef9c3', sideL: '#eab308', sideM: '#ca8a04', sideR: '#854d0e' },
         building: { top: '#ef4444', edge: '#fca5a5', sideL: '#dc2626', sideM: '#b91c1c', sideR: '#7f1d1d' }
       };
-      const pal = palette[type] || palette.field;
-      const cx = 22;
-      const cy = 18;
-      const r = 13;
-      const thick = 6;
+      const pal = palette[type] || palette.field, cx = 22, cy = 18, r = 13, thick = 6;
       const angles = [0, 60, 120, 180, 240, 300].map(a => (Math.PI / 180) * a);
       const topPts = angles.map(a => ({ x: cx + r * Math.cos(a), y: cy + r * 0.72 * Math.sin(a) }));
       const botPts = topPts.map(p => ({ x: p.x, y: p.y + thick }));
-
-      const hexBase25D = `
+      let prop = '';
+      if (type === 'water') prop = `<path d="M13 18 Q17.5 15 22 18 T31 18" fill="none" stroke="#f0f9ff" stroke-width="2" stroke-linecap="round" />`;
+      else if (type === 'mountain') prop = `<polygon points="11,21 20,7 28,21" fill="#475569" stroke="#1e293b" stroke-width="0.9" /><polygon points="18,21 25,10 33,21" fill="#64748b" stroke="#1e293b" stroke-width="0.9" /><polygon points="20,7 22.8,12.5 20,11.3 17.5,12.5" fill="#f8fafc" />`;
+      else if (type === 'trunk') prop = `<path d="M15 13 L15 21 A7 3 0 0 0 29 21 L29 13 Z" fill="#78350f" /><ellipse cx="22" cy="13" rx="7" ry="3" fill="#d97706" stroke="#fef3c7" stroke-width="0.9" />`;
+      else if (type === 'tree') prop = `<rect x="20.2" y="18" width="3.6" height="5.5" rx="0.8" fill="#78350f" /><polygon points="22,4 14,16 30,16" fill="#15803d" stroke="#14532d" stroke-width="0.8" /><polygon points="22,9 13,20.5 31,20.5" fill="#16a34a" stroke="#14532d" stroke-width="0.8" />`;
+      else if (type === 'field') prop = `<circle cx="17.5" cy="17" r="2.5" fill="#fff" /><circle cx="17.5" cy="17" r="1.1" fill="#f97316" /><circle cx="25.5" cy="16.5" r="2.4" fill="#fbcfe8" /><circle cx="25.5" cy="16.5" r="1" fill="#eab308" /><circle cx="22" cy="21" r="2.2" fill="#fef08a" />`;
+      else if (type === 'building') prop = `<rect x="15" y="14" width="14" height="9.5" rx="1" fill="#f1f5f9" stroke="#334155" stroke-width="0.9" /><polygon points="13.5,15 22,7.5 30.5,15" fill="#dc2626" stroke="#7f1d1d" stroke-width="0.9" /><rect x="20.3" y="18.5" width="3.4" height="5" fill="#78350f" />`;
+      return `<svg width="${size}" height="${size}" viewBox="0 0 44 36" class="shrink-0 overflow-visible">
         <ellipse cx="${cx + 1}" cy="${cy + thick + 5}" rx="12" ry="5.5" fill="rgba(0,0,0,0.42)" />
         <polygon points="${topPts[2].x.toFixed(1)},${topPts[2].y.toFixed(1)} ${topPts[3].x.toFixed(1)},${topPts[3].y.toFixed(1)} ${botPts[3].x.toFixed(1)},${botPts[3].y.toFixed(1)} ${botPts[2].x.toFixed(1)},${botPts[2].y.toFixed(1)}" fill="${pal.sideL}" />
         <polygon points="${topPts[1].x.toFixed(1)},${topPts[1].y.toFixed(1)} ${topPts[2].x.toFixed(1)},${topPts[2].y.toFixed(1)} ${botPts[2].x.toFixed(1)},${botPts[2].y.toFixed(1)} ${botPts[1].x.toFixed(1)},${botPts[1].y.toFixed(1)}" fill="${pal.sideM}" />
         <polygon points="${topPts[0].x.toFixed(1)},${topPts[0].y.toFixed(1)} ${topPts[1].x.toFixed(1)},${topPts[1].y.toFixed(1)} ${botPts[1].x.toFixed(1)},${botPts[1].y.toFixed(1)} ${botPts[0].x.toFixed(1)},${botPts[0].y.toFixed(1)}" fill="${pal.sideR}" />
         <polygon points="${topPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}" fill="${pal.top}" stroke="${pal.edge}" stroke-width="1.3" />
-      `;
-
-      let prop = '';
-      switch (type) {
-        case 'water':
-          prop = `<path d="M13 18 Q17.5 15 22 18 T31 18" fill="none" stroke="#f0f9ff" stroke-width="2" stroke-linecap="round" />`;
-          break;
-        case 'mountain':
-          prop = `
-            <polygon points="11,21 20,7 28,21" fill="#475569" stroke="#1e293b" stroke-width="0.9" />
-            <polygon points="18,21 25,10 33,21" fill="#64748b" stroke="#1e293b" stroke-width="0.9" />
-            <polygon points="20,7 22.8,12.5 20,11.3 17.5,12.5" fill="#f8fafc" />
-          `;
-          break;
-        case 'trunk':
-          prop = `
-            <path d="M15 13 L15 21 A7 3 0 0 0 29 21 L29 13 Z" fill="#78350f" />
-            <ellipse cx="22" cy="13" rx="7" ry="3" fill="#d97706" stroke="#fef3c7" stroke-width="0.9" />
-          `;
-          break;
-        case 'tree':
-          prop = `
-            <rect x="20.2" y="18" width="3.6" height="5.5" rx="0.8" fill="#78350f" />
-            <polygon points="22,4 14,16 30,16" fill="#15803d" stroke="#14532d" stroke-width="0.8" />
-            <polygon points="22,9 13,20.5 31,20.5" fill="#16a34a" stroke="#14532d" stroke-width="0.8" />
-          `;
-          break;
-        case 'field':
-          prop = `
-            <circle cx="17.5" cy="17" r="2.5" fill="#fff" />
-            <circle cx="17.5" cy="17" r="1.1" fill="#f97316" />
-            <circle cx="25.5" cy="16.5" r="2.4" fill="#fbcfe8" />
-            <circle cx="25.5" cy="16.5" r="1" fill="#eab308" />
-            <circle cx="22" cy="21" r="2.2" fill="#fef08a" />
-          `;
-          break;
-        case 'building':
-          prop = `
-            <rect x="15" y="14" width="14" height="9.5" rx="1" fill="#f1f5f9" stroke="#334155" stroke-width="0.9" />
-            <polygon points="13.5,15 22,7.5 30.5,15" fill="#dc2626" stroke="#7f1d1d" stroke-width="0.9" />
-            <rect x="20.3" y="18.5" width="3.4" height="5" fill="#78350f" />
-          `;
-          break;
-        default:
-          break;
-      }
-
-      return `
-        <svg width="${size}" height="${size}" viewBox="0 0 44 36" class="shrink-0 overflow-visible">
-          ${hexBase25D}
-          ${prop}
-        </svg>
-      `;
+        ${prop}
+      </svg>`;
     }
 
     function renderMiniPatternSVG(pattern) {
-      const r = 11;
-      const h = Math.sqrt(3) * r;
-      const dx = 1.5 * r;
+      const r = 11, h = Math.sqrt(3) * r, dx = 1.5 * r;
+      const pts = pattern.map((p, idx) => ({
+        ...p,
+        idx,
+        cx: p.dc * dx,
+        cy: p.dr * h
+      }));
+      const minX = Math.min(...pts.map(p => p.cx)) - r - 4;
+      const maxX = Math.max(...pts.map(p => p.cx)) + r + 4;
+      const minY = Math.min(...pts.map(p => p.cy)) - r - 8;
+      const maxY = Math.max(...pts.map(p => p.cy)) + r + 4;
+      const w = Math.max(56, maxX - minX);
+      const vh = Math.max(48, maxY - minY);
       let markup = '';
-      pattern.forEach((p, idx) => {
-        const cx = 18 + p.dc * dx;
-        const cy = 16 + p.dr * h + (p.dc % 2 === 1 ? h / 2 : 0);
+      pts.forEach((p) => {
         const t = TOKEN_TYPES[p.type] || TOKEN_TYPES.field;
-        const isCubeSpot = p.cube === true || (idx === 0 && !pattern.some(x => x.cube));
-        markup += `
-          <g>
-            <polygon points="${flatHexPoints(cx, cy, r - 1)}" fill="${t.fill}" stroke="${isCubeSpot ? '#f59e0b' : '#131926'}" stroke-width="${isCubeSpot ? 2.4 : 1.2}" />
-            <text x="${cx}" y="${cy + 3.5}" text-anchor="middle" font-size="9" font-weight="800" fill="#0f172a">${p.h || 1}</text>
-            ${isCubeSpot ? `
-              <rect x="${cx - 4.5}" y="${cy - r + 0.5}" width="9" height="9" rx="2" fill="#f59e0b" stroke="#131926" stroke-width="1" />
-            ` : ''}
-          </g>
-        `;
+        const isCubeSpot = p.cube === true || (p.idx === 0 && !pattern.some(x => x.cube));
+        markup += `<g>
+          <polygon points="${flatHexPoints(p.cx, p.cy, r - 1)}" fill="${t.fill}" stroke="${isCubeSpot ? '#f59e0b' : '#131926'}" stroke-width="${isCubeSpot ? 2.4 : 1.2}" />
+          <text x="${p.cx}" y="${p.cy + 3.5}" text-anchor="middle" font-size="9" font-weight="800" fill="#0f172a">${p.h || 1}</text>
+          ${isCubeSpot ? `<rect x="${p.cx - 4}" y="${p.cy - r - 5}" width="8" height="8" rx="2" fill="#f59e0b" stroke="#131926" stroke-width="1" />` : ''}
+        </g>`;
       });
-      return `<svg width="64" height="58" viewBox="0 0 64 58" class="mx-auto mt-1">${markup}</svg>`;
+      return `<svg width="${w}" height="${vh}" viewBox="${minX} ${minY} ${w} ${vh}" class="mx-auto mt-1 overflow-visible">${markup}</svg>`;
     }
 
     function render() {
       const appEl = document.getElementById('app');
-
       if (ui.screen === 'lab') return renderLab(appEl);
-
       if (ui.screen === 'lobby') {
         appEl.innerHTML = `
           <div class="w-full max-w-md mx-auto mt-8 bg-[#1a2234] border border-slate-700/80 rounded-2xl p-6 shadow-2xl">
@@ -1617,348 +1089,165 @@
               <h1 class="text-3xl font-extrabold tracking-tight text-white">Ostoja — Siedlisko</h1>
               <p class="text-slate-400 text-sm mt-1">Buduj siedlisko, dobieraj żetony i zwabiaj zwierzęta.</p>
             </div>
-
             <div class="space-y-4">
               <div>
                 <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Twoja nazwa</label>
-                <input id="input-name" type="text" value="${ui.nameInput}" placeholder="np. Ja"
-                  class="w-full px-3 py-2.5 rounded-lg bg-[#131926] border border-slate-600 text-white text-sm focus:outline-none focus:border-amber-500" />
+                <input id="input-name" type="text" value="${ui.nameInput}" placeholder="np. Ja" class="w-full px-3 py-2.5 rounded-lg bg-[#131926] border border-slate-600 text-white text-sm focus:outline-none focus:border-amber-500" />
               </div>
-
               <div>
                 <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">Strona planszetki</label>
                 <div class="grid grid-cols-2 gap-2">
-                  <button type="button" data-side="A" class="py-2 rounded-lg text-xs font-semibold border transition ${
-                    (ui.boardSide || 'A') === 'A' ? 'border-amber-500 bg-amber-500/15 text-amber-300' : 'border-slate-600 bg-[#131926] text-slate-300'
-                  }">Strona A: Rzeka</button>
-                  <button type="button" data-side="B" class="py-2 rounded-lg text-xs font-semibold border transition ${
-                    ui.boardSide === 'B' ? 'border-amber-500 bg-amber-500/15 text-amber-300' : 'border-slate-600 bg-[#131926] text-slate-300'
-                  }">Strona B: Wyspy</button>
+                  <button type="button" data-side="A" class="py-2 rounded-lg text-xs font-semibold border transition ${(ui.boardSide || 'A') === 'A' ? 'border-amber-500 bg-amber-500/15 text-amber-300' : 'border-slate-600 bg-[#131926] text-slate-300'}">Strona A: Rzeka</button>
+                  <button type="button" data-side="B" class="py-2 rounded-lg text-xs font-semibold border transition ${ui.boardSide === 'B' ? 'border-amber-500 bg-amber-500/15 text-amber-300' : 'border-slate-600 bg-[#131926] text-slate-300'}">Strona B: Wyspy</button>
                 </div>
               </div>
-
-              <button id="btn-play-bot"
-                class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2">
-                <span>🐧</span> Graj z botem
-              </button>
-
-              <button id="btn-create-room"
-                class="w-full py-2.5 rounded-xl bg-[#5c6f89] hover:bg-[#6c829e] text-white font-semibold text-sm transition border border-slate-500/50">
-                Utwórz nowy pokój
-              </button>
-
+              <button id="btn-play-bot" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2"><span>🐧</span> Graj z botem</button>
+              <button id="btn-create-room" class="w-full py-2.5 rounded-xl bg-[#5c6f89] hover:bg-[#6c829e] text-white font-semibold text-sm transition border border-slate-500/50">Utwórz nowy pokój</button>
               <div class="flex gap-2">
-                <input id="input-join-code" type="text" maxlength="6" value="${ui.joinCodeInput}" placeholder="Kod pokoju"
-                  class="flex-1 px-3 py-2.5 rounded-lg bg-[#131926] border border-slate-600 text-white text-sm uppercase focus:outline-none focus:border-amber-500" />
-                <button id="btn-join-room"
-                  class="px-4 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-semibold text-sm transition">
-                  Dołącz
-                </button>
+                <input id="input-join-code" type="text" maxlength="6" value="${ui.joinCodeInput}" placeholder="Kod pokoju" class="flex-1 px-3 py-2.5 rounded-lg bg-[#131926] border border-slate-600 text-white text-sm uppercase focus:outline-none focus:border-amber-500" />
+                <button id="btn-join-room" class="px-4 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-semibold text-sm transition">Dołącz</button>
               </div>
-
-              ${!ui.firebaseReady ? `
-                <p class="text-xs text-amber-400/90 text-center">Połączenie sieciowe offline (${ui.firebaseError || 'brak auth/firestore'}) — tryb lokalny.</p>
-              ` : ''}
+              ${!ui.firebaseReady ? `<p class="text-xs text-amber-400/90 text-center">Połączenie sieciowe offline (${ui.firebaseError || 'brak auth/firestore'}) — tryb lokalny.</p>` : ''}
             </div>
-          </div>
-        `;
-
+          </div>`;
         document.getElementById('input-name').oninput = (e) => { ui.nameInput = e.target.value; };
         document.getElementById('input-join-code').oninput = (e) => { ui.joinCodeInput = e.target.value.toUpperCase(); };
-        appEl.querySelectorAll('[data-side]').forEach(btn => {
-          btn.onclick = () => { ui.boardSide = btn.dataset.side; render(); };
-        });
+        appEl.querySelectorAll('[data-side]').forEach(btn => { btn.onclick = () => { ui.boardSide = btn.dataset.side; render(); }; });
         document.getElementById('btn-play-bot').onclick = startBotGame;
         document.getElementById('btn-create-room').onclick = createOnlineRoom;
         document.getElementById('btn-join-room').onclick = joinOnlineRoom;
         return;
       }
 
-      const meIdx = ui.mode === 'bot' ? 0 : ui.playerIndex;
-      const oppIdx = meIdx === 0 ? 1 : 0;
+      const meIdx = ui.mode === 'bot' ? 0 : ui.playerIndex, oppIdx = meIdx === 0 ? 1 : 0;
       const viewingIdx = (ui.viewingBoardIdx === 0 || ui.viewingBoardIdx === 1) ? ui.viewingBoardIdx : meIdx;
       const isViewingOpponent = viewingIdx !== meIdx;
-      const me = gameState.players[meIdx];
-      const opp = gameState.players[oppIdx];
-      const shownPlayer = gameState.players[viewingIdx];
-      const activePlayer = gameState.players[gameState.turnIndex];
-      const myTurn = isMyTurn();
-      const boardSide = gameState.boardSide || 'A';
-      const activeCard = (!isViewingOpponent && ui.activeAnimalCardId)
-        ? me.animals.find(a => a.id === ui.activeAnimalCardId)
-        : null;
+      const me = gameState.players[meIdx], opp = gameState.players[oppIdx], shownPlayer = gameState.players[viewingIdx];
+      const activePlayer = gameState.players[gameState.turnIndex], myTurn = isMyTurn(), boardSide = gameState.boardSide || 'A';
+      const activeCard = (!isViewingOpponent && ui.activeAnimalCardId) ? me.animals.find(a => a.id === ui.activeAnimalCardId) : null;
 
       appEl.innerHTML = `
         <div class="w-full h-full flex flex-col gap-2 lg:overflow-hidden">
-          <!-- Kompaktowy nagłówek -->
           <div class="flex items-center justify-between shrink-0 bg-[#1a2234]/80 border border-slate-700/80 rounded-xl px-3 py-1.5">
             <div class="flex items-center gap-3 min-w-0">
               <h1 class="text-lg font-bold text-white tracking-tight shrink-0">Siedlisko</h1>
               <div class="text-xs text-slate-300 truncate">
-                ${gameState.status === 'waiting'
-                  ? `Oczekiwanie... Kod: <span class="text-amber-400 font-mono font-bold">${ui.roomCode}</span>`
-                  : ui.botThinking
-                    ? 'Ruch wykonuje: Bot...'
-                    : myTurn
-                      ? `Twój ruch, <span class="text-white font-semibold">${me.name}</span>.`
-                      : `Ruch gracza: <span class="text-white font-semibold">${activePlayer.name}</span>.`}
+                ${gameState.status === 'waiting' ? `Oczekiwanie... Kod: <span class="text-amber-400 font-mono font-bold">${ui.roomCode}</span>` : ui.botThinking ? 'Ruch wykonuje: Bot...' : myTurn ? `Twój ruch, <span class="text-white font-semibold">${me.name}</span>.` : `Ruch gracza: <span class="text-white font-semibold">${activePlayer.name}</span>.`}
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              ${gameState.players.map((p, idx) => `
-                <button data-view-board="${idx}" title="Kliknij, aby zobaczyć planszę: ${p.name}"
-                  class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                    viewingIdx === idx
-                      ? 'border-amber-500 bg-[#1e293b] text-white shadow-[0_0_0_1px_rgba(245,158,11,0.4)]'
-                      : 'border-slate-700 bg-[#131926] text-slate-300 hover:border-slate-500'
-                  }">
-                  ${p.name}: <span class="text-amber-400">${p.score} pkt</span>
-                </button>
-              `).join('')}
-              <span class="hidden sm:inline-block text-xs px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-slate-300">
-                Woreczek: <strong class="text-white">${(gameState.bag || []).length}</strong>
-              </span>
-              <span class="hidden md:inline-block text-xs px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-sky-300">
-                ${boardSide === 'B' ? 'B: Wyspy' : 'A: Rzeka'}
-              </span>
-              ${ui.roomCode ? `
-                <span class="text-xs px-2 py-1 rounded bg-slate-800 border border-slate-600 ${ui.connectionType === 'firebase' ? 'text-emerald-400' : 'text-amber-400'} font-mono">
-                  ${ui.roomCode} · ${ui.connectionType === 'firebase' ? 'ONLINE' : 'LOKALNY'}
-                </span>
-              ` : ''}
-              <button id="btn-leave" class="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 transition">
-                Lobby
-              </button>
+              ${gameState.players.map((p, idx) => `<button data-view-board="${idx}" class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${viewingIdx === idx ? 'border-amber-500 bg-[#1e293b] text-white' : 'border-slate-700 bg-[#131926] text-slate-300 hover:border-slate-500'}">${p.name}: <span class="text-amber-400">${p.score} pkt</span></button>`).join('')}
+              <span class="hidden sm:inline-block text-xs px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-slate-300">Woreczek: <strong class="text-white">${(gameState.bag || []).length}</strong></span>
+              <span class="hidden md:inline-block text-xs px-2 py-1 rounded bg-slate-800/90 border border-slate-700 text-sky-300">${boardSide === 'B' ? 'B: Wyspy' : 'A: Rzeka'}</span>
+              <button id="btn-leave" class="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 transition">Lobby</button>
             </div>
           </div>
 
-          <!-- Główny obszar 3-kolumnowy dopasowany do wysokości okna -->
           <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[260px_1fr_290px] gap-2.5 lg:overflow-hidden">
-            
-            <!-- Lewa kolumna: Żetony, Kładziesz, Sterowanie -->
             <div class="flex flex-col gap-2 bg-[#1a2234]/70 border border-slate-700/70 rounded-xl p-2.5 lg:overflow-y-auto">
               <div>
                 <div class="text-xs font-semibold text-slate-300 mb-1.5">Żetony (${gameState.tokenGroups.length} grup)</div>
                 <div class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-1 gap-1.5">
                   ${gameState.tokenGroups.map((group, gIdx) => `
-                    <button data-group="${gIdx}" ${!myTurn || gameState.pickedTokensThisTurn || gameState.placingTokens.length > 0 ? 'disabled' : ''}
-                      class="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-[#1f293b] transition ${
-                        myTurn && !gameState.pickedTokensThisTurn && gameState.placingTokens.length === 0
-                          ? 'border-slate-600 hover:border-amber-500 cursor-pointer'
-                          : 'border-slate-700/70 opacity-60 cursor-not-allowed'
-                      }">
+                    <button data-group="${gIdx}" ${!myTurn || gameState.pickedTokensThisTurn || gameState.placingTokens.length > 0 ? 'disabled' : ''} class="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-[#1f293b] transition ${myTurn && !gameState.pickedTokensThisTurn && gameState.placingTokens.length === 0 ? 'border-slate-600 hover:border-amber-500 cursor-pointer' : 'border-slate-700/70 opacity-60 cursor-not-allowed'}">
                       ${group.map(t => `<span title="${TOKEN_TYPES[t].label}" class="inline-flex items-center justify-center">${drawTokenModelSVG(t, 32)}</span>`).join('')}
-                    </button>
-                  `).join('')}
+                    </button>`).join('')}
                 </div>
               </div>
-
               <div class="pt-2 border-t border-slate-700/70">
                 <div class="text-xs font-semibold text-slate-300 mb-1.5">Kładziesz:</div>
                 <div class="flex items-center flex-wrap gap-1.5 min-h-[44px]">
-                  ${gameState.placingTokens.length === 0
-                    ? `<span class="text-[11px] text-slate-500">Wybierz grupę żetonów</span>`
-                    : gameState.placingTokens.map((t, idx) => {
-                      const isSel = !ui.activeAnimalCardId && ui.selectedTokenIdx === idx;
-                      const tMeta = TOKEN_TYPES[t] || TOKEN_TYPES.field;
-                      return `
-                        <button data-placing="${idx}"
-                          style="${isSel ? `border-color:${tMeta.border};background-color:${tMeta.fill}33;box-shadow:0 0 10px ${tMeta.fill}66;` : `border-color:${tMeta.fill}88;background-color:${tMeta.fill}1c;`}"
-                          class="w-12 h-11 rounded-lg flex items-center justify-center border-2 transition cursor-pointer" title="${tMeta.label}">
-                          ${drawTokenModelSVG(t, 36)}
-                        </button>
-                      `;
-                    }).join('')}
+                  ${gameState.placingTokens.length === 0 ? `<span class="text-[11px] text-slate-500">Wybierz grupę żetonów</span>` : gameState.placingTokens.map((t, idx) => {
+                    const isSel = !ui.activeAnimalCardId && ui.selectedTokenIdx === idx, tMeta = TOKEN_TYPES[t] || TOKEN_TYPES.field;
+                    return `<button data-placing="${idx}" style="${isSel ? `border-color:${tMeta.border};background-color:${tMeta.fill}33;box-shadow:0 0 10px ${tMeta.fill}66;` : `border-color:${tMeta.fill}88;background-color:${tMeta.fill}1c;`}" class="w-12 h-11 rounded-lg flex items-center justify-center border-2 transition cursor-pointer" title="${tMeta.label}">${drawTokenModelSVG(t, 36)}</button>`;
+                  }).join('')}
                 </div>
-                ${activeCard ? `
-                  <div class="mt-1.5 text-[11px] px-2 py-1 rounded bg-amber-500/20 border border-amber-500 text-amber-300 font-medium">
-                    Zwierzę: ${activeCard.emoji} ${activeCard.name}
-                  </div>
-                ` : ''}
+                ${activeCard ? `<div class="mt-1.5 text-[11px] px-2 py-1 rounded bg-amber-500/20 border border-amber-500 text-amber-300 font-medium">Zwierzę: ${activeCard.emoji} ${activeCard.name}</div>` : ''}
               </div>
-
               <div class="pt-2 border-t border-slate-700/70 flex flex-col gap-1.5 mt-auto">
-                <button data-view-board="${meIdx}"
-                  class="w-full px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                    !isViewingOpponent
-                      ? 'border-amber-500 bg-amber-500/15 text-amber-300'
-                      : 'border-slate-600 bg-[#131926] text-slate-300 hover:border-slate-400'
-                  }">
-                  Twoja plansza (${me.name})
-                </button>
-                <button data-view-board="${oppIdx}"
-                  class="w-full px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                    isViewingOpponent
-                      ? 'border-amber-500 bg-amber-500/15 text-amber-300'
-                      : 'border-slate-600 bg-[#131926] text-slate-300 hover:border-slate-400'
-                  }">
-                  Plansza rywala (${opp.name})
-                </button>
-                ${myTurn ? `
-                  <button id="btn-end-turn"
-                    class="w-full mt-1 px-4 py-2 rounded-lg text-xs font-bold border transition bg-emerald-600 hover:bg-emerald-500 border-emerald-400/70 text-white shadow-lg shadow-emerald-600/20 cursor-pointer">
-                    Zakończ turę →
-                  </button>
-                ` : ''}
-                ${isViewingOpponent ? `<div class="text-[11px] text-center text-amber-400/90">• Podgląd (tylko do odczytu)</div>` : ''}
+                <button data-view-board="${meIdx}" class="w-full px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${!isViewingOpponent ? 'border-amber-500 bg-amber-500/15 text-amber-300' : 'border-slate-600 bg-[#131926] text-slate-300 hover:border-slate-400'}">Twoja plansza (${me.name})</button>
+                <button data-view-board="${oppIdx}" class="w-full px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${isViewingOpponent ? 'border-amber-500 bg-amber-500/15 text-amber-300' : 'border-slate-600 bg-[#131926] text-slate-300 hover:border-slate-400'}">Plansza rywala (${opp.name})</button>
+                ${myTurn ? `<button id="btn-end-turn" class="w-full mt-1 px-4 py-2 rounded-lg text-xs font-bold border transition bg-emerald-600 hover:bg-emerald-500 border-emerald-400/70 text-white shadow-lg shadow-emerald-600/20 cursor-pointer">Zakończ turę →</button>` : ''}
               </div>
             </div>
 
-            <!-- Środek: Plansza główna -->
             <div class="flex flex-col items-center justify-center bg-[#1a2234]/40 border border-slate-700/50 rounded-xl p-2 min-h-0 lg:overflow-hidden">
-              <div class="board-25d-wrap max-w-[540px] min-h-0">
-                <div class="board-25d-plane w-full h-full flex items-center justify-center">
-                  ${renderHexBoardSVG(shownPlayer.board, activeCard, boardSide)}
-                </div>
-              </div>
+              <div class="board-25d-wrap max-w-[540px] min-h-0"><div class="board-25d-plane w-full h-full flex items-center justify-center">${renderHexBoardSVG(shownPlayer.board, activeCard, boardSide)}</div></div>
             </div>
 
-            <!-- Prawa kolumna: Twoje karty zwierząt i karty do wzięcia -->
             <div class="flex flex-col gap-2 bg-[#1a2234]/70 border border-slate-700/70 rounded-xl p-2.5 lg:overflow-y-auto">
               <div>
-                <div class="text-xs font-semibold text-slate-300 mb-1.5">
-                  Twoje zwierzęta (${me.animals.length}/4) · Ukończone: ${(me.completedAnimals || []).length}
-                </div>
+                <div class="text-xs font-semibold text-slate-300 mb-1.5">Twoje zwierzęta (${me.animals.length}/4) · Ukończone: ${(me.completedAnimals || []).length}</div>
                 <div class="grid grid-cols-2 gap-1.5">
-                  ${me.animals.length === 0
-                    ? `<div class="col-span-2 text-[11px] text-slate-500 bg-[#131926]/70 border border-slate-700/60 rounded-lg p-2 text-center">Brak aktywnych kart. Weź kartę z puli niżej.</div>`
-                    : me.animals.map(card => {
-                      const isSelected = ui.activeAnimalCardId === card.id;
-                      const isComplete = (card.cubesPlaced || 0) >= (card.maxCubes || 2);
-                      return `
-                        <button data-my-animal="${card.id}" ${!myTurn || isComplete ? 'disabled' : ''}
-                          class="text-left p-2 rounded-lg border transition ${
-                            isSelected
-                              ? 'border-amber-400 bg-amber-500/20 shadow-[0_0_8px_rgba(245,158,11,0.3)]'
-                              : isComplete
-                                ? 'border-emerald-600/60 bg-emerald-950/30 opacity-80'
-                                : 'border-slate-600 bg-[#1f293b] hover:border-amber-500/80 cursor-pointer'
-                          }">
-                          <div class="flex items-center justify-between text-xs font-bold text-white">
-                            <span>${card.emoji} ${card.name}</span>
-                            <span class="text-[10px] text-amber-300">${card.cubesPlaced || 0}/${card.maxCubes || 2}</span>
-                          </div>
-                          ${renderMiniPatternSVG(card.pattern)}
-                          <div class="text-[10px] text-center text-slate-400 mt-0.5">${card.points[0]} / ${card.points[1]} pkt</div>
-                        </button>
-                      `;
-                    }).join('')}
-                </div>
-                ${(me.completedAnimals || []).length > 0 ? `
-                  <div class="mt-1.5 flex flex-wrap gap-1">
-                    ${(me.completedAnimals || []).map(c => `
-                      <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-600/60 text-emerald-300 font-semibold">
-                        ✓ ${c.emoji} ${c.name} (+${c.points[1]})
-                      </span>
-                    `).join('')}
-                  </div>
-                ` : ''}
-              </div>
-
-              <div class="pt-2 border-t border-slate-700/70">
-                <div class="flex items-center justify-between mb-1.5">
-                  <span class="text-xs font-semibold text-slate-300">Zwierzęta rywala (${opp.name}, ${opp.animals.length}/4 · ✓ ${(opp.completedAnimals || []).length})</span>
-                </div>
-                <div class="grid grid-cols-2 gap-1.5">
-                  ${opp.animals.length === 0
-                    ? `<div class="col-span-2 text-[11px] text-slate-500 bg-[#131926]/70 border border-slate-700/60 rounded-lg p-1.5 text-center">Rywal nie ma aktywnych kart.</div>`
-                    : opp.animals.map(card => `
-                      <div class="text-left p-1.5 rounded-lg border border-slate-700/80 bg-[#131926]/90">
-                        <div class="flex items-center justify-between text-[11px] font-bold text-slate-200">
-                          <span>${card.emoji} ${card.name}</span>
-                          <span class="text-[10px] text-sky-300">${card.cubesPlaced || 0}/${card.maxCubes || 2}</span>
-                        </div>
-                        ${renderMiniPatternSVG(card.pattern)}
-                        <div class="text-[10px] text-center text-slate-400">${card.points[0]} / ${card.points[1]} pkt</div>
-                      </div>
-                    `).join('')}
+                  ${me.animals.length === 0 ? `<div class="col-span-2 text-[11px] text-slate-500 bg-[#131926]/70 border border-slate-700/60 rounded-lg p-2 text-center">Brak aktywnych kart. Weź kartę z puli niżej.</div>` : me.animals.map(card => {
+                    const isSelected = ui.activeAnimalCardId === card.id, isComplete = (card.cubesPlaced || 0) >= (card.maxCubes || 2), theme = getCardTheme(card);
+                    return `<button data-my-animal="${card.id}" ${!myTurn || isComplete ? 'disabled' : ''}
+                      style="border-color:${isSelected ? '#fbbf24' : theme.border}; background-color:${theme.bg}; ${isSelected ? 'box-shadow:0 0 10px rgba(245,158,11,0.45);' : ''}"
+                      class="text-left p-2 rounded-lg border-2 transition ${isComplete ? 'opacity-80' : 'hover:brightness-110 cursor-pointer'}">
+                      <div class="flex items-center justify-between text-xs font-bold text-white"><span>${card.emoji} ${card.name}</span><span class="text-[10px]" style="color:${theme.badge}">${card.cubesPlaced || 0}/${card.maxCubes || 2}</span></div>
+                      ${renderMiniPatternSVG(card.pattern)}
+                      <div class="text-[10px] text-center text-slate-200 mt-0.5">${card.points.join(' / ')} pkt</div>
+                    </button>`;
+                  }).join('')}
                 </div>
               </div>
 
               <div class="pt-2 border-t border-slate-700/70">
-                <div class="flex items-center justify-between mb-1.5">
-                  <span class="text-xs font-semibold text-slate-300">Karty zwierząt</span>
-                  <span class="text-[10px] text-slate-400">Talia: ${(gameState.cardDeck || []).length}</span>
+                <div class="text-xs font-semibold text-slate-300 mb-1.5">Zwierzęta rywala (${opp.name}, ${opp.animals.length}/4 · ✓ ${(opp.completedAnimals || []).length})</div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  ${opp.animals.length === 0 ? `<div class="col-span-2 text-[11px] text-slate-500 bg-[#131926]/70 border border-slate-700/60 rounded-lg p-1.5 text-center">Rywal nie ma aktywnych kart.</div>` : opp.animals.map(card => {
+                    const theme = getCardTheme(card);
+                    return `<div style="border-color:${theme.border}; background-color:${theme.bg};" class="text-left p-1.5 rounded-lg border-2">
+                      <div class="flex items-center justify-between text-[11px] font-bold text-white"><span>${card.emoji} ${card.name}</span><span class="text-[10px]" style="color:${theme.badge}">${card.cubesPlaced || 0}/${card.maxCubes || 2}</span></div>
+                      ${renderMiniPatternSVG(card.pattern)}
+                      <div class="text-[10px] text-center text-slate-200">${card.points.join(' / ')} pkt</div>
+                    </div>`;
+                  }).join('')}
                 </div>
+              </div>
+
+              <div class="pt-2 border-t border-slate-700/70">
+                <div class="flex items-center justify-between mb-1.5"><span class="text-xs font-semibold text-slate-300">Karty zwierząt</span><span class="text-[10px] text-slate-400">Talia: ${(gameState.cardDeck || []).length}</span></div>
                 <div class="grid grid-cols-2 gap-1.5">
                   ${gameState.availableCards.map((card, cIdx) => {
-                    const canClaim = myTurn && !gameState.claimedAnimalThisTurn && me.animals.length < 4;
-                    return `
-                      <button data-claim-card="${cIdx}" ${!canClaim ? 'disabled' : ''}
-                        class="text-left p-2 rounded-lg border bg-[#131926] transition ${
-                          canClaim
-                            ? 'border-slate-600 hover:border-emerald-400 cursor-pointer'
-                            : 'border-slate-800 opacity-65 cursor-not-allowed'
-                        }">
-                        <div class="flex items-center justify-between text-xs font-bold text-white">
-                          <span>${card.emoji} ${card.name}</span>
-                          <span class="text-[10px] text-emerald-400">+${card.points[1]}</span>
-                        </div>
-                        ${renderMiniPatternSVG(card.pattern)}
-                        <div class="text-[10px] text-center text-slate-400 mt-0.5">${card.points[0]} / ${card.points[1]} pkt</div>
-                      </button>
-                    `;
+                    const canClaim = myTurn && !gameState.claimedAnimalThisTurn && me.animals.length < 4, theme = getCardTheme(card);
+                    return `<button data-claim-card="${cIdx}" ${!canClaim ? 'disabled' : ''}
+                      style="border-color:${theme.border}; background-color:${theme.bg};"
+                      class="text-left p-2 rounded-lg border-2 transition ${canClaim ? 'hover:brightness-115 cursor-pointer' : 'opacity-65 cursor-not-allowed'}">
+                      <div class="flex items-center justify-between text-xs font-bold text-white"><span>${card.emoji} ${card.name}</span><span class="text-[10px]" style="color:${theme.badge}">+${card.points[card.points.length - 1]}</span></div>
+                      ${renderMiniPatternSVG(card.pattern)}
+                      <div class="text-[10px] text-center text-slate-200 mt-0.5">${card.points.join(' / ')} pkt</div>
+                    </button>`;
                   }).join('')}
                 </div>
               </div>
             </div>
-
           </div>
-        </div>
-      `;
+        </div>`;
 
       document.getElementById('btn-leave').onclick = leaveToLobby;
-
       appEl.querySelectorAll('[data-view-board]').forEach(el => {
-        el.onclick = () => {
-          const idx = Number(el.dataset.viewBoard);
-          ui.viewingBoardIdx = idx === meIdx ? null : idx;
-          if (ui.viewingBoardIdx !== null) ui.activeAnimalCardId = null;
-          render();
-        };
+        el.onclick = () => { const idx = Number(el.dataset.viewBoard); ui.viewingBoardIdx = idx === meIdx ? null : idx; if (ui.viewingBoardIdx !== null) ui.activeAnimalCardId = null; render(); };
       });
-      appEl.querySelectorAll('[data-group]').forEach(btn => {
-        btn.onclick = () => pickTokenGroup(Number(btn.dataset.group));
-      });
-      appEl.querySelectorAll('[data-placing]').forEach(btn => {
-        btn.onclick = () => selectPlacingToken(Number(btn.dataset.placing));
-      });
-      appEl.querySelectorAll('[data-hex]').forEach(g => {
-        g.onclick = () => handleHexClick(g.dataset.hex);
-      });
-      appEl.querySelectorAll('[data-claim-card]').forEach(btn => {
-        btn.onclick = () => claimAnimalCard(Number(btn.dataset.claimCard));
-      });
-      appEl.querySelectorAll('[data-my-animal]').forEach(btn => {
-        btn.onclick = () => toggleActiveAnimalCard(btn.dataset.myAnimal);
-      });
+      appEl.querySelectorAll('[data-group]').forEach(btn => { btn.onclick = () => pickTokenGroup(Number(btn.dataset.group)); });
+      appEl.querySelectorAll('[data-placing]').forEach(btn => { btn.onclick = () => selectPlacingToken(Number(btn.dataset.placing)); });
+      appEl.querySelectorAll('[data-hex]').forEach(g => { g.onclick = () => handleHexClick(g.dataset.hex); });
+      appEl.querySelectorAll('[data-claim-card]').forEach(btn => { btn.onclick = () => claimAnimalCard(Number(btn.dataset.claimCard)); });
+      appEl.querySelectorAll('[data-my-animal]').forEach(btn => { btn.onclick = () => toggleActiveAnimalCard(btn.dataset.myAnimal); });
       const endTurnBtn = document.getElementById('btn-end-turn');
       if (endTurnBtn) {
         endTurnBtn.onclick = () => {
           if (!isMyTurn()) return;
-          if (!gameState.pickedTokensThisTurn) {
-            showToast('Musisz najpierw dobrać jedną grupę żetonów w tej turze.', 'warn');
-            return;
-          }
-          if (gameState.placingTokens.some(t => Object.values(gameState.players[gameState.turnIndex].board).some(c => canPlaceToken(c, t)))) {
-            showToast('Najpierw połóż wszystkie wybrane żetony (3 sztuki).', 'warn');
-            return;
-          }
+          if (!gameState.pickedTokensThisTurn) return showToast('Musisz najpierw dobrać jedną grupę żetonów w tej turze.', 'warn');
+          if (gameState.placingTokens.some(t => Object.values(gameState.players[gameState.turnIndex].board).some(c => canPlaceToken(c, t)))) return showToast('Najpierw połóż wszystkie wybrane żetony (3 sztuki).', 'warn');
           endTurn();
         };
       }
     }
 
-    async function bootApp() {
-      ui.firebaseReady = await initFirebase();
-      render();
-    }
-
-    if (document.readyState === 'loading') {
-      window.addEventListener('DOMContentLoaded', bootApp);
-    } else {
-      bootApp();
-    }
+    async function bootApp() { ui.firebaseReady = await initFirebase(); render(); }
+    if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', bootApp);
+    else bootApp();
   </script>
 </body>
 </html>

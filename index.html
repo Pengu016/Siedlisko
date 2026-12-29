@@ -594,6 +594,7 @@
       joinCodeInput: '',
       boardSide: 'A',
       firebaseReady: false,
+      firebaseError: '',
       lastPlacedAnim: null
     };
 
@@ -746,7 +747,7 @@
       gameState = state;
       saveLocalRoom(code, state);
       subscribeToLocalRoom(code);
-      showToast(`Utworzono pokój lokalny: ${code} (otwórz 2. kartę!)`, 'success');
+      showToast(`Utworzono pokój lokalny: ${code} (działa tylko w tej przeglądarce!)`, 'warn');
       render();
     }
 
@@ -783,7 +784,7 @@
       }
 
       if (!ui.firebaseReady || !db || !currentUser) {
-        showToast(`Nie znaleziono pokoju "${code}".`, 'warn');
+        showToast(`Brak połączenia z chmurą — nie można dołączyć do pokoju "${code}" z innego urządzenia.`, 'warn');
         return;
       }
       try {
@@ -812,14 +813,14 @@
         ui.connectionType = 'firebase';
         ui.roomCode = code;
         ui.viewingBoardIdx = null;
-        ui.screen = 'game';
-        gameState = data;
-        subscribeToRoom(code);
-        showToast(`Dołączono do pokoju ${code}!`, 'success');
-        render();
+        await Promise.race([authPromise, timeoutPromise]);
+        currentUser = auth.currentUser;
+        ui.firebaseError = '';
+        return !!currentUser;
       } catch (err) {
-        console.error(err);
-        showToast('Błąd dołączania do pokoju.', 'warn');
+        console.warn('Firebase niedostępny — używam trybu lokalnego (karty przeglądarki):', err);
+        ui.firebaseError = err?.code || err?.message || 'Nieznany błąd Firebase';
+        return false;
       }
     }
 
@@ -1527,7 +1528,7 @@
                 </button>
               </div>
               ${!ui.firebaseReady ? `
-                <p class="text-xs text-amber-400/90 text-center">Połączenie sieciowe offline — tryb z botem działa w pełni lokalnie.</p>
+                <p class="text-xs text-amber-400/90 text-center">Połączenie sieciowe offline (${ui.firebaseError || 'brak auth/firestore'}) — tryb lokalny.</p>
               ` : ''}
             </div>
           </div>
@@ -1592,8 +1593,8 @@
                 ${boardSide === 'B' ? 'B: Wyspy' : 'A: Rzeka'}
               </span>
               ${ui.roomCode ? `
-                <span class="text-xs px-2 py-1 rounded bg-slate-800 border border-slate-600 text-amber-400 font-mono">
-                  ${ui.roomCode}
+                <span class="text-xs px-2 py-1 rounded bg-slate-800 border border-slate-600 ${ui.connectionType === 'firebase' ? 'text-emerald-400' : 'text-amber-400'} font-mono">
+                  ${ui.roomCode} · ${ui.connectionType === 'firebase' ? 'ONLINE' : 'LOKALNY'}
                 </span>
               ` : ''}
               <button id="btn-leave" class="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 transition">

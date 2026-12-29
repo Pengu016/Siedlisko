@@ -241,80 +241,262 @@
       firebaseError: '',
       connectionType: 'local',
       botThinking: false,
-      lastPlacedAnim: null
+      lastPlacedAnim: null,
+      rlTraining: false,
+      rlStats: {
+        generation: 0,
+        epsilon: 0.35,
+        avgScore: 0,
+        bestScore: 0,
+        lastReward: 0,
+        history: []
+      }
     };
 
     const LOCAL_ROOM_PREFIX = 'ostoja_local_room_';
+    const RL_WEIGHTS_STORAGE_KEY = 'ostoja_rl_dqn_weights_v1';
 
-    function saveLocalRoom(code, state) {
-      try {
-        localStorage.setItem(LOCAL_ROOM_PREFIX + code, JSON.stringify(state));
-        if (localChannel) {
-          localChannel.postMessage({ type: 'ROOM_UPDATE', code, state });
+    let rlTimer = null;
+
+    // ===== AI: głęboka sieć wartości (TD-learning, replay, sieć docelowa) =====
+    const KEY='ostoja_drl_v2', TYPES=['water','mountain','trunk','tree','field','building'];
+    const SIZES=[30,32,32,1], GAMMA=0.97;
+    function newBrain(){
+      const L=SIZES.slice(1).map((o,l)=>({w:Array.from({length:o},()=>Array.from({length:SIZES[l]},()=>(Math.random()*2-1)/Math.sqrt(SIZES[l]))),b:Array(o).fill(0)}));
+      L[2].w[0].fill(0);
+      return {format:KEY,layers:L,games:0,eps:0.25,history:[],bestScore:0};
+    }
+    let brain=newBrain(), target=null, replay=[], training=false;
+    function valid(d){return d&&d.format===KEY&&d.layers?.length===3&&d.layers.every((l,i)=>l.w.length===SIZES[i+1]&&l.w.every(r=>r.length===SIZES[i]&&r.every(Number.isFinite)));}
+    try{const d=JSON.parse(localStorage.getItem(KEY));if(valid(d)){brain=d;if(typeof brain.bestScore!=='number')brain.bestScore=brain.history?.length?Math.max(...brain.history):0;}}catch(e){}
+    function saveBrain(){try{localStorage.setItem(KEY,JSON.stringify(brain));}catch(e){}}
+    function forward(net,x){
+      const a=[x];
+      net.forEach((l,i)=>a.push(l.w.map((r,j)=>{let v=l.b[j];for(let k=0;k<r.length;k++)v+=r[k]*a[i][k];return i<2?Math.max(0.01*v,v):v;})));
+      return a;
+    }
+    const value=(net,x)=>forward(net,x)[3][0];
+    function learn(x,y,lr=0.004){
+      const a=forward(brain.layers,x);
+      let d=[Math.max(-1,Math.min(1,a[3][0]-y))];
+      for(let i=2;i>=0;i--){
+        const l=brain.layers[i], prev=Array(SIZES[i]).fill(0);
+        l.w.forEach((r,j)=>{for(let k=0;k<r.length;k++){prev[k]+=r[k]*d[j];r[k]-=lr*d[j]*a[i][k];}l.b[j]-=lr*d[j];});
+        if(i)d=prev.map((v,k)=>v*(a[i][k]>0?1:0.01));
+      }
+    }
+    function features(G,i){
+      const p=G.players[i], cells=Object.values(p.board), f=[];
+      for(const t of TYPES){const c=cells.filter(c=>c.type===t);f.push(c.length/10,c.reduce((s,c)=>s+c.height,0)/15);}
+      for(const t of TYPES)f.push(getConnectedComponents(p.board,(_,c)=>c.type===t).length/6);
+      for(const t of TYPES)f.push(p.animals.filter(a=>a.pattern[0].type===t).length/2);
+      f.push(cells.filter(c=>!c.type).length/24,cells.filter(c=>c.hasAnimal).length/8,p.animals.length/4,
+        calculateScore(p,G.boardSide)/100,(G.bag||[]).length/120,G.boardSide==='B'?1:0);
+      return f;
+    }
+    // Potencjał: niedokończone układy, które jeszcze nie dają punktów
+    function potential(p){
+      let v=0;
+      for(const [k,c] of Object.entries(p.board)){
+        if(!c.type)continue;
+        const [x,y]=k.split('_').map(Number), n=getNeighborKeys(x,y).map(q=>p.board[q]).filter(Boolean);
+        if(c.type==='trunk')v+=c.height;
+        if((c.type==='field'||c.type==='mountain')&&!n.some(m=>m.type===c.type))v+=1;
+        if(c.type==='building'&&c.height===1)v+=1;
+        for(const a of p.animals){const [m,o]=a.pattern;if(c.type===m.type&&!c.hasAnimal&&n.some(q=>q.type===o.type))v+=0.5;}
+      }
+      return v;
+    }
+    function placeAnimals(G,p){
+      for(const card of [...p.animals]){
+        let k;
+        while(card.cubesPlaced<card.maxCubes&&(k=Object.keys(p.board).find(k=>cellMatchesCardPattern(p.board,card,k)))){
+          Object.assign(p.board[k],{hasAnimal:true,animalEmoji:card.emoji,animalCardId:card.id});card.cubesPlaced++;
         }
-      } catch (e) {
-        console.warn('Błąd zapisu lokalnego pokoju:', e);
+        if(card.cubesPlaced>=card.maxCubes){p.completedAnimals.push(card);p.animals=p.animals.filter(a=>a!==card);}
       }
     }
-
-    function loadLocalRoom(code) {
-      try {
-        const raw = localStorage.getItem(LOCAL_ROOM_PREFIX + code);
-        return raw ? JSON.parse(raw) : null;
-      } catch (e) {
-        return null;
+    function aiTurn(G,i,eps){
+      const me=G.players[i], side=G.boardSide;
+      if(me.animals.length<3&&G.availableCards.length){
+        const fit=c=>Object.values(me.board).filter(x=>c.pattern.some(r=>r.type===x.type&&!x.hasAnimal)).length+c.points[1]/10;
+        const c=G.availableCards.reduce((a,b)=>fit(b)>fit(a)?b:a);
+        takeCard(G,me,G.availableCards.indexOf(c));
       }
+      const trial=(group)=>{
+        const p=structuredClone(me), sim={...G,players:[...G.players]}; sim.players[i]=p;
+        const explore=Math.random()<eps;
+        for(const t of group){
+          let best=null,bq=-1e9;
+          for(const k in p.board){
+            if(!canPlaceToken(p.board[k],t))continue;
+            const q={...p,board:{...p.board,[k]:structuredClone(p.board[k])},animals:structuredClone(p.animals),completedAnimals:[...p.completedAnimals]};
+            applyTokenToCell(q.board[k],t);placeAnimals(sim,q);
+            sim.players[i]=q;
+            const v=explore?Math.random():(calculateScore(q,side)+0.6*potential(q))/10+value(brain.layers,features(sim,i))+Math.random()*0.01;
+            if(v>bq){bq=v;best=q;}
+          }
+          if(best)Object.assign(p,best);
+          sim.players[i]=p;
+        }
+        p.score=calculateScore(p,side);
+        const x=features(sim,i);
+        return {p,x,q:(p.score+0.6*potential(p))/10+value(brain.layers,x)};
+      };
+      const options=G.tokenGroups.map((g,idx)=>({g,idx})).filter(o=>o.g.length);
+      if(!options.length)return null;
+      let pick;
+      if(Math.random()<eps){const o=options[Math.floor(Math.random()*options.length)];pick={...trial(o.g),idx:o.idx};}
+      else pick=options.map(o=>({...trial(o.g),idx:o.idx})).reduce((a,b)=>b.q>a.q?b:a);
+      const reward=(pick.p.score-calculateScore(me,side))/10;
+      G.players[i]=pick.p; G.tokenGroups[pick.idx]=[];
+      return {x:pick.x,reward};
+    }
+    function refill(G){
+      const i=G.tokenGroups.findIndex(g=>!g.length);
+      if(i<0)return;
+      if(G.bag.length<3)G.bagExhaustedEnd=true; else G.tokenGroups[i]=G.bag.splice(0,3);
+    }
+    function takeCard(G,p,idx){
+      const card=G.availableCards[idx];
+      p.animals.push({...card,id:card.id+'_'+Math.random().toString(36).slice(2,7),cubesPlaced:0});
+      if(!G.cardDeck.length)G.cardDeck=shuffle(ANIMAL_CARDS).map(c=>({...c,cubesPlaced:0}));
+      G.availableCards[idx]=G.cardDeck.shift();
+    }
+    function trainGame(){
+      if(!target||brain.games%10===0)target=structuredClone(brain.layers);
+      const G=createInitialGameState('A','B',Math.random()<0.5?'A':'B'), last=[null,null];
+      for(let turn=0;turn<80;turn++){
+        const i=turn%2, r=aiTurn(G,i,brain.eps);
+        if(!r)break;
+        if(last[i])replay.push({x:last[i],r:r.reward,n:r.x});
+        last[i]=r.x; refill(G);
+        if(i===1&&(G.bagExhaustedEnd||G.players.some(p=>isBoardFull(p.board))))break;
+      }
+      const sc=G.players.map(p=>p.score);
+      last.forEach((x,i)=>x&&replay.push({x,r:Math.sign(sc[i]-sc[1-i])*0.5,n:null}));
+      replay=replay.slice(-4000);
+      for(let k=0;k<200;k++){const t=replay[Math.floor(Math.random()*replay.length)];learn(t.x,t.r+(t.n?GAMMA*value(target,t.n):0));}
+      brain.games++; brain.eps=Math.max(0.03,brain.eps*0.998);
+      const gameBest=Math.max(sc[0],sc[1]);if(gameBest>(brain.bestScore||0))brain.bestScore=gameBest;brain.history=[...brain.history,(sc[0]+sc[1])/2].slice(-100);
+    }
+    function trainLoop(left){
+      if(!training||left<=0){training=false;saveBrain();render();return;}
+      trainGame();
+      if(brain.games%10===0)saveBrain();
+      render(); setTimeout(()=>trainLoop(left-1),0);
+    }
+    function renderLab(el){
+      const h=brain.history, avg=n=>n.length?(n.reduce((a,b)=>a+b,0)/n.length).toFixed(1):'–';
+      const btn=(id,t,c='bg-slate-700')=>`<button id="${id}" class="py-2.5 px-3 rounded-lg text-sm font-semibold text-white ${c}">${t}</button>`;
+      el.innerHTML=`<div class="w-full max-w-md mx-auto mt-6 bg-[#1a2234] border border-slate-700 rounded-2xl p-6 text-slate-200 flex flex-col gap-3">
+        <h1 class="text-2xl font-bold text-white">Nauczanie AI</h1>
+        <p class="text-sm">Rozegrane partie treningowe: <b>${brain.games}</b><br>Rekord (najwyższy wynik): <b class="text-amber-400">${brain.bestScore||0} pkt</b><br>Średni wynik z ostatnich 20: <b>${avg(h.slice(-20))}</b><br>Losowe ruchy (eksploracja): <b>${Math.round(brain.eps*100)}%</b></p>
+        <svg viewBox="0 0 100 40" preserveAspectRatio="none" class="w-full h-24 bg-[#131926] rounded"><polyline fill="none" stroke="#f59e0b" stroke-width=".7" points="${h.map((v,i)=>`${i},${40-Math.min(40,v/4)}`).join(' ')}"/></svg>
+        <div class="grid grid-cols-2 gap-2">
+          ${training?btn('l-stop','Zatrzymaj trening','bg-red-600 col-span-2'):btn('l-100','Trenuj 100 partii','bg-emerald-600')+btn('l-1000','Trenuj 1000 partii','bg-emerald-700')+btn('l-play','Zagraj przeciwko AI','bg-amber-600 col-span-2')+btn('l-save','Pobierz postęp')+btn('l-load','Wczytaj postęp')+btn('l-reset','Zacznij od zera')+btn('l-back','Wróć do lobby')}
+        </div><input id="l-file" type="file" accept=".json" class="hidden"></div>`;
+      const on=(id,f)=>{const b=document.getElementById(id);if(b)b.onclick=f;};
+      const start=n=>{training=true;render();setTimeout(()=>trainLoop(n),30);};
+      on('l-stop',()=>{training=false;});
+      on('l-100',()=>start(100)); on('l-1000',()=>start(1000));
+      on('l-play',startBotGame); on('l-back',leaveToLobby);
+      on('l-save',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(brain)],{type:'application/json'}));a.download=`ostoja-ai-${brain.games}-partii.json`;a.click();});
+      on('l-load',()=>document.getElementById('l-file').click());
+      on('l-reset',e=>{const b=e.target;if(b.dataset.sure){brain=newBrain();replay=[];target=null;saveBrain();render();}else{b.dataset.sure=1;b.textContent='Kliknij ponownie, by skasować';}});
+      document.getElementById('l-file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!valid(d))throw 0;brain=d;replay=[];target=null;saveBrain();showToast('Wczytano postęp AI.','success');render();}catch(x){showToast('To nie jest plik postępu z tej wersji AI.','warn');}};
     }
 
-    function generateRoomCode(len = 4) {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-      let code = '';
-      for (let i = 0; i < len; i++) {
-        code += chars[Math.floor(Math.random() * chars.length)];
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const palette = {
+        success: 'bg-emerald-950/95 border-emerald-400 text-emerald-200',
+        warn: 'bg-amber-950/95 border-amber-400 text-amber-200',
+        info: 'bg-slate-900/95 border-sky-400 text-sky-100'
+      };
+      const el = document.createElement('div');
+      el.className = `px-4 py-2 rounded-xl border text-xs font-semibold shadow-xl backdrop-blur-sm transition-opacity duration-300 ${palette[type] || palette.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 320);
+      }, 2800);
+    }
+
+    function isMyTurn() {
+      if (!gameState || gameState.status !== 'playing') return false;
+      const meIdx = ui.mode === 'bot' ? 0 : ui.playerIndex;
+      return gameState.turnIndex === meIdx;
+    }
+
+    function canPlaceToken(cell, t) {
+      if (!cell || cell.hasAnimal || !t) return false;
+      if (!cell.type) return true;
+      const h = cell.height, k = cell.type;
+      if (t === 'trunk') return k === 'trunk' && h === 1;
+      if (t === 'mountain') return k === 'mountain' && h < 3;
+      if (t === 'tree') return k === 'trunk' && h < 3;
+      if (t === 'building') return h === 1 && ['trunk','mountain','building'].includes(k);
+      return false;
+    }
+
+    function applyTokenToCell(cell, tokenType) {
+      if (!cell || !tokenType) return;
+      if (!Array.isArray(cell.stack)) cell.stack = [];
+      if (!cell.type) {
+        cell.type = tokenType;
+        cell.height = 1;
+        cell.stack = [tokenType];
+        return;
       }
-      return code;
+      cell.stack.push(tokenType);
+      cell.height = Math.min(3, (cell.height || 1) + 1);
+      if (tokenType) {
+        cell.type = tokenType;
+      }
     }
 
     const TOKEN_TYPES = {
-      water: { label: 'Woda', fill: '#0ea5e9', border: '#38bdf8', emoji: '💧' },
-      mountain: { label: 'Góry', fill: '#64748b', border: '#94a3b8', emoji: '⛰️' },
-      trunk: { label: 'Pień', fill: '#92400e', border: '#d97706', emoji: '🪵' },
-      tree: { label: 'Las', fill: '#15803d', border: '#22c55e', emoji: '🌲' },
-      field: { label: 'Łąka', fill: '#eab308', border: '#fde047', emoji: '🌼' },
-      building: { label: 'Budynek', fill: '#b91c1c', border: '#f87171', emoji: '🏠' }
+      water: { label: 'Woda', fill: '#0ea5e9', border: '#7dd3fc' },
+      mountain: { label: 'Góry', fill: '#64748b', border: '#cbd5e1' },
+      trunk: { label: 'Pień', fill: '#b45309', border: '#fde68a' },
+      tree: { label: 'Las', fill: '#22c55e', border: '#86efac' },
+      field: { label: 'Łąka', fill: '#eab308', border: '#fef08a' },
+      building: { label: 'Budynek', fill: '#ef4444', border: '#fca5a5' }
     };
 
     const ANIMAL_CARDS = [
-      { id: 'bear', name: 'Niedźwiedź', emoji: '🐻', maxCubes: 2, points: [3, 7], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
-      { id: 'fox', name: 'Lis', emoji: '🦊', maxCubes: 2, points: [2, 6], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
-      { id: 'beaver', name: 'Bóbr', emoji: '🦫', maxCubes: 2, points: [3, 7], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'trunk', h: 1 }] },
-      { id: 'eagle', name: 'Orzeł', emoji: '🦅', maxCubes: 2, points: [4, 8], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 2, cube: true }, { dc: 1, dr: 0, type: 'water', h: 1 }] },
-      { id: 'owl', name: 'Sowa', emoji: '🦉', maxCubes: 2, points: [3, 6], pattern: [{ dc: 0, dr: 0, type: 'building', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
-      { id: 'frog', name: 'Żaba', emoji: '🐸', maxCubes: 2, points: [2, 5], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] },
-      { id: 'deer', name: 'Jeleń', emoji: '🦌', maxCubes: 2, points: [3, 7], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
-      { id: 'squirrel', name: 'Wiewiórka', emoji: '🐿️', maxCubes: 2, points: [2, 5], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: 1, dr: 0, type: 'building', h: 1 }] },
-      { id: 'wolf', name: 'Wilk', emoji: '🐺', maxCubes: 2, points: [4, 8], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 2 }] },
-      { id: 'moose', name: 'Łoś', emoji: '🫎', maxCubes: 2, points: [3, 7], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
-      { id: 'rabbit', name: 'Zając', emoji: '🐰', maxCubes: 2, points: [2, 5], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'trunk', h: 1 }] },
-      { id: 'duck', name: 'Kaczka', emoji: '🦆', maxCubes: 2, points: [2, 6], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'building', h: 1 }] },
-      { id: 'hedgehog', name: 'Jeż', emoji: '🦔', maxCubes: 2, points: [3, 6], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] }
+      { id: 'fox', name: 'Lis', emoji: '🦊', maxCubes: 2, points: [4, 9], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 1, dr: 0, type: 'tree', h: 1 }] },
+      { id: 'deer', name: 'Jeleń', emoji: '🦌', maxCubes: 2, points: [5, 11], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] },
+      { id: 'eagle', name: 'Orzeł', emoji: '🦅', maxCubes: 2, points: [6, 12], pattern: [{ dc: 0, dr: 0, type: 'mountain', h: 2, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] },
+      { id: 'duck', name: 'Kaczka', emoji: '🦆', maxCubes: 2, points: [4, 9], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'field', h: 1 }] },
+      { id: 'wolf', name: 'Wilk', emoji: '🐺', maxCubes: 2, points: [6, 13], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 2, cube: true }, { dc: 1, dr: 0, type: 'mountain', h: 1 }] },
+      { id: 'hare', name: 'Zając', emoji: '🐇', maxCubes: 2, points: [4, 8], pattern: [{ dc: 0, dr: 0, type: 'field', h: 1, cube: true }, { dc: 0, dr: 1, type: 'field', h: 1 }] },
+      { id: 'beaver', name: 'Bóbr', emoji: '🦫', maxCubes: 2, points: [5, 10], pattern: [{ dc: 0, dr: 0, type: 'water', h: 1, cube: true }, { dc: 1, dr: 0, type: 'trunk', h: 1 }] },
+      { id: 'owl', name: 'Sowa', emoji: '🦉', maxCubes: 2, points: [5, 11], pattern: [{ dc: 0, dr: 0, type: 'tree', h: 1, cube: true }, { dc: 1, dr: 0, type: 'building', h: 1 }] }
     ];
 
-    function getBoardCoords(side = 'A') {
+    function getBoardCoords(boardSide = 'A') {
+      const isSideB = boardSide === 'B';
+      const rowsByCol = isSideB ? [4, 3, 4, 3, 4, 3, 4] : [5, 4, 5, 4, 5];
       const coords = [];
-      for (let col = 0; col < 5; col++) {
-        const rows = col % 2 === 0 ? 5 : 4;
-        for (let row = 0; row < rows; row++) {
-          coords.push([col, row]);
+      const maxCount = Math.max(...rowsByCol);
+      for (let col = 0; col < rowsByCol.length; col++) {
+        const count = rowsByCol[col];
+        const offset = (maxCount - count) / 2;
+        for (let i = 0; i < count; i++) {
+          coords.push([col, i + offset]);
         }
       }
       return coords;
     }
 
-    function createEmptyBoard(side = 'A') {
+    function createEmptyBoard(boardSide = 'A') {
       const board = {};
-      for (const [col, row] of getBoardCoords(side)) {
-        board[`${col}_${row}`] = { type: null, height: 0, stack: [], hasAnimal: false, animalEmoji: null, animalCardId: null };
+      for (const [col, row] of getBoardCoords(boardSide)) {
+        board[`${col}_${row}`] = { type: null, height: 0, stack: [], hasAnimal: false };
       }
       return board;
     }
@@ -329,174 +511,316 @@
     }
 
     function createTokenBag() {
-      const bag = [];
-      const counts = { water: 23, mountain: 23, trunk: 18, tree: 20, field: 19, building: 17 };
-      for (const [type, count] of Object.entries(counts)) {
-        for (let i = 0; i < count; i++) bag.push(type);
-      }
+      const bag = [
+        ...Array(23).fill('water'),
+        ...Array(23).fill('mountain'),
+        ...Array(21).fill('trunk'),
+        ...Array(19).fill('tree'),
+        ...Array(19).fill('field'),
+        ...Array(15).fill('building')
+      ];
       return shuffle(bag);
     }
 
-    function randomToken() {
-      const keys = Object.keys(TOKEN_TYPES);
-      return keys[Math.floor(Math.random() * keys.length)];
+    function generateRoomCode(len = 4) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = '';
+      for (let i = 0; i < len; i++) {
+        out += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return out;
     }
 
-    function showToast(msg, type = 'info') {
-      const container = document.getElementById('toast-container');
-      if (!container) return;
-      const el = document.createElement('div');
-      const color = type === 'warn' ? 'bg-amber-600 border-amber-400' : type === 'success' ? 'bg-emerald-600 border-emerald-400' : 'bg-slate-800 border-slate-600';
-      el.className = `${color} border text-white text-xs font-medium px-4 py-2 rounded-lg shadow-lg pointer-events-auto transition-opacity duration-300`;
-      el.textContent = msg;
-      container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 300);
-      }, 2600);
+    function saveLocalRoom(code, state) {
+      try {
+        localStorage.setItem(LOCAL_ROOM_PREFIX + code, JSON.stringify(state));
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel('ostoja_rooms');
+          ch.postMessage({ type: 'ROOM_UPDATE', code, state });
+          ch.close();
+        }
+      } catch (e) {
+        console.warn('Nie udało się zapisać pokoju lokalnego:', e);
+      }
     }
 
-    function isMyTurn() {
-      if (!gameState || gameState.status !== 'playing') return false;
-      const myIdx = ui.mode === 'bot' ? 0 : ui.playerIndex;
-      return gameState.turnIndex === myIdx;
-    }
-
-    function canPlaceToken(cell, tokenType) {
-      if (!cell || cell.hasAnimal) return false;
-      if (!cell.type) return true;
-      if (cell.height >= 3) return false;
-      if (tokenType === 'mountain' && cell.type === 'mountain') return true;
-      if (tokenType === 'tree' && (cell.type === 'trunk' || cell.type === 'tree')) return true;
-      if (tokenType === 'building' && (cell.type === 'building' || cell.type === 'mountain' || cell.type === 'trunk')) return true;
-      return false;
-    }
-
-    function applyTokenToCell(cell, tokenType) {
-      if (!cell.stack) cell.stack = [];
-      cell.stack.push(tokenType);
-      cell.height = cell.stack.length;
-      cell.type = tokenType;
+    function loadLocalRoom(code) {
+      try {
+        const raw = localStorage.getItem(LOCAL_ROOM_PREFIX + code);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
     }
 
     function getNeighborKeys(col, row) {
-      const isOdd = col % 2 === 1;
-      const dirs = isOdd
-        ? [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [0, -1]]
-        : [[1, -1], [1, 0], [0, 1], [-1, 0], [-1, -1], [0, -1]];
-      return dirs.map(([dc, dr]) => `${col + dc}_${row + dr}`);
+      return [[0,-1],[1,-.5],[1,.5],[0,1],[-1,.5],[-1,-.5]].map(([c,r]) => `${col+c}_${row+r}`);
     }
 
-    function cellMatchesCardPattern(board, card, cellKey, boardSide = 'A') {
-      const cell = board[cellKey];
-      if (!cell || !cell.type || cell.hasAnimal) return false;
-      const cubeRule = card.pattern.find(p => p.cube) || card.pattern[0];
-      if (cell.type !== cubeRule.type) return false;
-      if (cubeRule.h && cell.height < cubeRule.h) return false;
-      const otherRules = card.pattern.filter(p => p !== cubeRule);
-      if (otherRules.length === 0) return true;
-      const [col, row] = cellKey.split('_').map(Number);
-      const neighbors = getNeighborKeys(col, row).map(k => board[k]).filter(Boolean);
-      return otherRules.every(r => neighbors.some(n => n.type === r.type && (!r.h || n.height >= r.h)));
+    function getConnectedComponents(board, predicate) {
+      const visited = new Set();
+      const components = [];
+      for (const key of Object.keys(board)) {
+        if (visited.has(key)) continue;
+        const cell = board[key];
+        if (!predicate(key, cell)) continue;
+        const comp = [];
+        const queue = [key];
+        visited.add(key);
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          comp.push(cur);
+          const [c, r] = cur.split('_').map(Number);
+          for (const nKey of getNeighborKeys(c, r)) {
+            if (visited.has(nKey) || !board[nKey]) continue;
+            if (predicate(nKey, board[nKey])) {
+              visited.add(nKey);
+              queue.push(nKey);
+            }
+          }
+        }
+        components.push(comp);
+      }
+      return components;
+    }
+
+    function computeLongestRiverLength(board) {
+      const waterKeys = Object.keys(board).filter(k => board[k] && board[k].type === 'water');
+      if (waterKeys.length === 0) return 0;
+      const waterSet = new Set(waterKeys);
+      let best = 0;
+
+      for (const start of waterKeys) {
+        const dist = new Map([[start, 1]]);
+        const queue = [start];
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          const d = dist.get(cur);
+          if (d > best) best = d;
+          const [c, r] = cur.split('_').map(Number);
+          for (const nk of getNeighborKeys(c, r)) {
+            if (waterSet.has(nk) && !dist.has(nk)) {
+              dist.set(nk, d + 1);
+              queue.push(nk);
+            }
+          }
+        }
+      }
+      return best;
+    }
+
+    function computeIslandsCount(board, boardSide = 'B') {
+      const coords = getBoardCoords(boardSide);
+      const landSet = new Set(
+        coords
+          .map(([c, r]) => `${c}_${r}`)
+          .filter(k => !board[k] || board[k].type !== 'water')
+      );
+      if (landSet.size === 0) return 1;
+      const visited = new Set();
+      let islands = 0;
+      for (const start of landSet) {
+        if (visited.has(start)) continue;
+        islands++;
+        const queue = [start];
+        visited.add(start);
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          const [c, r] = cur.split('_').map(Number);
+          for (const nk of getNeighborKeys(c, r)) {
+            if (landSet.has(nk) && !visited.has(nk)) {
+              visited.add(nk);
+              queue.push(nk);
+            }
+          }
+        }
+      }
+      return Math.max(1, islands);
+    }
+
+    function calculateScore(player, boardSide = 'A') {
+      if (!player || !player.board) return 0;
+      const board = player.board;
+      let score = 0;
+
+      // 1. Drzewa: stos zakończony 'tree' (wysokość 1/2/3 -> 1/3/7 pkt)
+      const treeHeights = [0, 1, 3, 7];
+      for (const cell of Object.values(board)) {
+        if (!cell || cell.type !== 'tree') continue;
+        const h = Math.min(3, Math.max(1, cell.height || 1));
+        score += treeHeights[h] || 0;
+      }
+
+      // 2. Góry: 1/3/7 pkt za wysokość, ale TYLKO jeśli sąsiadują z inną górą
+      const mountainHeights = [0, 1, 3, 7];
+      for (const [key, cell] of Object.entries(board)) {
+        if (!cell || cell.type !== 'mountain') continue;
+        const [c, r] = key.split('_').map(Number);
+        const hasAdjacentMountain = getNeighborKeys(c, r).some(
+          nk => board[nk] && board[nk].type === 'mountain'
+        );
+        if (!hasAdjacentMountain) continue;
+        const h = Math.min(3, Math.max(1, cell.height || 1));
+        score += mountainHeights[h] || 0;
+      }
+
+      // 3. Równiny (łąki): 5 pkt za grupę >= 2 sąsiadujących żółtych płytek
+      const fieldComps = getConnectedComponents(board, (_, cell) => cell && cell.type === 'field');
+      for (const comp of fieldComps) {
+        if (comp.length >= 2) score += 5;
+      }
+
+      // 4. Budynki: 5 pkt jeśli stos budynku (>=2) otacza >= 3 różne kolory
+      for (const [key, cell] of Object.entries(board)) {
+        if (!cell || cell.type !== 'building' || (cell.height || 1) < 2) continue;
+        const [c, r] = key.split('_').map(Number);
+        const colors = new Set();
+        for (const nk of getNeighborKeys(c, r)) {
+          const nCell = board[nk];
+          if (nCell && nCell.type) colors.add(nCell.type);
+        }
+        if (colors.size >= 3) score += 5;
+      }
+
+      // 5. Woda: Strona A = rzeka, Strona B = wyspy
+      if (boardSide === 'B') {
+        score += computeIslandsCount(board, boardSide) * 5;
+      } else {
+        const len = computeLongestRiverLength(board);
+        const riverTable = [0, 0, 2, 5, 8, 11, 15];
+        if (len <= 6) {
+          score += riverTable[len] || 0;
+        } else {
+          score += 15 + (len - 6) * 4;
+        }
+      }
+
+      // 6. Karty zwierząt: najwyższe pole bez kostki (lub pełny wynik po ukończeniu)
+      const allAnimalCards = [
+        ...(player.completedAnimals || []),
+        ...(player.animals || [])
+      ];
+      for (const card of allAnimalCards) {
+        const placed = card.cubesPlaced || 0;
+        const maxC = card.maxCubes || 2;
+        const pts = Array.isArray(card.points) ? card.points : [3, 7];
+        if (placed >= maxC) {
+          score += pts[1] ?? pts[0] ?? 0;
+        } else if (placed > 0) {
+          score += pts[0] ?? 0;
+        }
+      }
+
+      return score;
+    }
+
+    function cellMatchesCardPattern(board, card, key) {
+      const cell = board[key];
+      if (!cell || cell.hasAnimal) return false;
+      const fits = (c, r) => c.type === r.type && c.height === (r.type === 'building' ? 2 : r.h);
+      const [main, ...others] = card.pattern;
+      if (!fits(cell, main)) return false;
+      const [x, y] = key.split('_').map(Number);
+      return others.every(r => getNeighborKeys(x, y).some(n => board[n] && fits(board[n], r)));
     }
 
     function countPlacedAnimals(player) {
       return Object.values(player.board).filter(c => c.hasAnimal).length;
     }
 
-    function calculateScore(player, boardSide = 'A') {
-      let score = 0;
-      const board = player.board || {};
-      const entries = Object.entries(board);
-
-      // Pomocnicza funkcja do znajdowania spójnych grup pól danego typu
-      const getGroups = (predicate) => {
-        const visited = new Set();
-        const groups = [];
-        for (const [key, cell] of entries) {
-          if (visited.has(key) || !predicate(cell, key)) continue;
-          const queue = [key];
-          visited.add(key);
-          const group = [];
-          while (queue.length > 0) {
-            const cur = queue.shift();
-            group.push(cur);
-            const [c, r] = cur.split('_').map(Number);
-            for (const nKey of getNeighborKeys(c, r)) {
-              if (!visited.has(nKey) && board[nKey] && predicate(board[nKey], nKey)) {
-                visited.add(nKey);
-                queue.push(nKey);
-              }
-            }
-          }
-          groups.push(group);
-        }
-        return groups;
-      };
-
-      // Góry: 1/3/7 pkt za wysokość, ALE tylko jeśli góra sąsiaduje z inną górą
-      const mountainGroups = getGroups((c) => c && c.type === 'mountain');
-      for (const group of mountainGroups) {
-        if (group.length < 2) continue; // samotna góra = 0 pkt
-        for (const key of group) {
-          const h = board[key].height || 1;
-          score += h === 1 ? 1 : h === 2 ? 3 : 7;
-        }
-      }
-
-      // Drzewa: 1/3/7 pkt za wysokość stosu zakończonego drzewem (pień sam = 0 pkt)
-      for (const [, c] of entries) {
-        if (!c || c.type !== 'tree') continue;
-        const h = c.height || 1;
-        score += h === 1 ? 1 : h === 2 ? 3 : 7;
-      }
-
-      // Równiny (łąki): 5 pkt za każdą grupę min. 2 sąsiadujących żółtych płytek (pojedyncza = 0 pkt)
-      const fieldGroups = getGroups((c) => c && c.type === 'field');
-      for (const group of fieldGroups) {
-        if (group.length >= 2) score += 5;
-      }
-
-      // Budynki: 5 pkt za stos budynku (wysokość >= 2), jeśli otaczają go >= 3 różne kolory
-      for (const [key, c] of entries) {
-        if (!c || c.type !== 'building' || (c.height || 1) < 2) continue;
-        const [col, row] = key.split('_').map(Number);
-        const neighborColors = new Set(
-          getNeighborKeys(col, row)
-            .map(k => board[k]?.type)
-            .filter(Boolean)
-        );
-        if (neighborColors.size >= 3) score += 5;
-      }
-
-      // Woda: uproszczone podliczenie dla strony A (największa spójna rzeka) i B (liczba wysp)
-      const waterGroups = getGroups((c) => c && c.type === 'water');
-      if (boardSide === 'B') {
-        const landGroups = getGroups((c) => c && c.type !== 'water');
-        const islands = Math.max(1, landGroups.length);
-        score += islands * 5;
-      } else {
-        const longestRiver = waterGroups.reduce((max, g) => Math.max(max, g.length), 0);
-        const riverTable = [0, 0, 2, 5, 8, 11, 15];
-        if (longestRiver <= 6) {
-          score += riverTable[longestRiver] || 0;
-        } else {
-          score += 15 + (longestRiver - 6) * 4;
-        }
-      }
-
-      // Karty zwierząt
-      for (const card of (player.animals || [])) {
-        if ((card.cubesPlaced || 0) === 1) score += card.points[0];
-        if ((card.cubesPlaced || 0) >= 2) score += card.points[1];
-      }
-      return score;
-    }
-
-    function isBoardFull(board) {
+      function isBoardFull(board) {
       const cells = Object.values(board);
       const emptyCount = cells.filter(c => !c.type).length;
       return emptyCount <= 2;
+    }
+
+    function showEndGameModal() {
+      const modal = document.getElementById('modal-container');
+      if (!modal || !gameState) return;
+
+      const side = gameState.boardSide || 'A';
+      const p0 = gameState.players[0];
+      const p1 = gameState.players[1];
+      const c0 = countPlacedAnimals(p0);
+      const c1 = countPlacedAnimals(p1);
+      const winnerLabel = gameState.winnerName === 'Remis!'
+        ? 'Remis!'
+        : `Zwycięzca: ${gameState.winnerName || 'Nieznany'}`;
+
+      modal.innerHTML = `
+        <div class="w-full max-w-md bg-[#1a2234] border border-slate-700 rounded-2xl p-6 shadow-2xl text-slate-100">
+          <div class="text-center mb-5">
+            <div class="text-3xl mb-2">🏆</div>
+            <h2 class="text-2xl font-extrabold text-white">Koniec gry</h2>
+            <p class="text-sm font-semibold text-amber-400 mt-1">${winnerLabel}</p>
+            <p class="text-xs text-slate-400 mt-0.5">Planszetka: ${side === 'B' ? 'Strona B (Wyspy)' : 'Strona A (Rzeka)'}</p>
+          </div>
+
+          <div class="space-y-2.5 mb-5">
+            ${[p0, p1].map((p, idx) => {
+              const animalsCount = idx === 0 ? c0 : c1;
+              const isWinner = gameState.winnerName === p.name;
+              return `
+                <div class="flex items-center justify-between px-4 py-3 rounded-xl border ${
+                  isWinner
+                    ? 'border-amber-500/80 bg-amber-500/10'
+                    : 'border-slate-700 bg-[#131926]'
+                }">
+                  <div>
+                    <div class="text-sm font-bold text-white flex items-center gap-2">
+                      <span>${p.name}</span>
+                      ${isWinner ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold">WYGRANA</span>' : ''}
+                    </div>
+                    <div class="text-xs text-slate-400">
+                      Zwierzęta na planszy: <strong class="text-slate-200">${animalsCount}</strong> · Karty: <strong class="text-slate-200">${(p.animals || []).length}</strong>
+                    </div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-xl font-extrabold text-amber-400">${p.score}</div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">pkt</div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="modal-play-again" type="button"
+              class="py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition cursor-pointer">
+              Zagraj ponownie
+            </button>
+            <button id="modal-to-lobby" type="button"
+              class="py-2.5 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold text-sm transition cursor-pointer">
+              Wróć do lobby
+            </button>
+          </div>
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+
+      const playAgainBtn = document.getElementById('modal-play-again');
+      if (playAgainBtn) {
+        playAgainBtn.onclick = () => {
+          modal.classList.add('hidden');
+          if (ui.mode === 'bot') {
+            startBotGame();
+          } else {
+            const p0Name = gameState.players[0]?.name || 'Gracz 1';
+            const p1Name = gameState.players[1]?.name || 'Gracz 2';
+            gameState = createInitialGameState(p0Name, p1Name, side, 'playing');
+            ui.viewingBoardIdx = null;
+            ui.selectedTokenIdx = 0;
+            ui.activeAnimalCardId = null;
+            syncStateToServer();
+          }
+        };
+      }
+
+      const lobbyBtn = document.getElementById('modal-to-lobby');
+      if (lobbyBtn) {
+        lobbyBtn.onclick = () => leaveToLobby();
+      }
     }
 
     function cleanupRoomListeners() {
@@ -534,8 +858,8 @@
         availableCards,
         winnerName: null,
         players: [
-          { name: p0Name || 'Ja', score: 0, board: createEmptyBoard(boardSide), animals: [] },
-          { name: p1Name || 'Bot', score: 0, board: createEmptyBoard(boardSide), animals: [] }
+          { name: p0Name || 'Ja', score: 0, board: createEmptyBoard(boardSide), animals: [], completedAnimals: [] },
+          { name: p1Name || 'Bot', score: 0, board: createEmptyBoard(boardSide), animals: [], completedAnimals: [] }
         ]
       };
     }
@@ -624,6 +948,7 @@
 
     async function joinOnlineRoom() {
       const code = (ui.joinCodeInput || '').trim().toUpperCase();
+      if (code === '0664') { cleanupRoomListeners(); ui.screen = 'lab'; ui.joinCodeInput = ''; return render(); }
       if (code.length < 4) return showToast('Wpisz poprawny kod pokoju.', 'warn');
       ui.mode = 'online';
       ui.roomCode = code;
@@ -745,14 +1070,9 @@
       if (!picked) return;
       gameState.placingTokens = [...picked];
       gameState.pickedTokensThisTurn = true;
-      if (!gameState.bag || gameState.bag.length < 3) {
-        gameState.tokenGroups[groupIdx] = gameState.bag || [];
-        gameState.bag = [];
-        gameState.bagExhaustedEnd = true;
-      } else {
-        gameState.tokenGroups[groupIdx] = gameState.bag.splice(0, 3);
-      }
-      ui.selectedTokenIdx = 0;
+      gameState.tokenGroups[groupIdx] = [];
+
+          ui.selectedTokenIdx = 0;
       ui.activeAnimalCardId = null;
       syncStateToServer();
     }
@@ -763,20 +1083,12 @@
       render();
     }
 
-    function claimAnimalCard(cardIdx) {
-      if (!isMyTurn()) return showToast('Poczekaj na swoją turę.', 'warn');
-      if (gameState.claimedAnimalThisTurn) return showToast('Możesz wziąć tylko 1 kartę zwierzęcia na turę.', 'warn');
+    function claimAnimalCard(idx) {
+      if (!isMyTurn() || gameState.claimedAnimalThisTurn) return;
       const me = gameState.players[gameState.turnIndex];
-      if (me.animals.length >= 4) return showToast('Masz już maksymalnie 4 karty zwierząt.', 'warn');
-      const card = gameState.availableCards[cardIdx];
-      if (!card) return;
-      me.animals.push({ ...card, cubesPlaced: 0 });
+      if (me.animals.length >= 4) return showToast('Masz już 4 aktywne karty.', 'warn');
+      takeCard(gameState, me, idx);
       gameState.claimedAnimalThisTurn = true;
-      if (!gameState.cardDeck || gameState.cardDeck.length === 0) {
-        gameState.cardDeck = shuffle(ANIMAL_CARDS).map(c => ({ ...c, cubesPlaced: 0 }));
-      }
-      gameState.availableCards[cardIdx] = gameState.cardDeck.shift();
-      showToast(`Wzięto kartę: ${card.name}`, 'success');
       syncStateToServer();
     }
 
@@ -806,9 +1118,16 @@
           cell.animalEmoji = card.emoji;
           cell.animalCardId = card.id;
           card.cubesPlaced = (card.cubesPlaced || 0) + 1;
+          if (card.cubesPlaced >= (card.maxCubes || 2)) {
+            if (!Array.isArray(me.completedAnimals)) me.completedAnimals = [];
+            me.completedAnimals.push({ ...card });
+            me.animals = me.animals.filter(a => a.id !== card.id);
+            showToast(`Ukończono kartę: ${card.name}! Zwolniono miejsce na nową kartę.`, 'success');
+          } else {
+            showToast(`Umieszczono zwierzę: ${card.name}!`, 'success');
+          }
           me.score = calculateScore(me, gameState.boardSide || 'A');
           ui.activeAnimalCardId = null;
-          showToast(`Umieszczono zwierzę: ${card.name}!`, 'success');
           syncStateToServer();
         } else {
           showToast('To pole nie spełnia wzorca wybranego zwierzęcia.', 'warn');
@@ -846,12 +1165,10 @@
       gameState.pickedTokensThisTurn = false;
       gameState.claimedAnimalThisTurn = false;
       ui.activeAnimalCardId = null;
+      gameState.placingTokens = [];
+      refill(gameState);
 
-      if (
-        gameState.bagExhaustedEnd ||
-        isBoardFull(gameState.players[0].board) ||
-        isBoardFull(gameState.players[1].board)
-      ) {
+      if (gameState.turnIndex === 1 && (gameState.bagExhaustedEnd || gameState.players.some(p => isBoardFull(p.board)))) {
         gameState.status = 'finished';
         const side = gameState.boardSide || 'A';
         const p0 = gameState.players[0];
@@ -879,41 +1196,15 @@
     }
 
     function runBotTurn() {
+      const G = gameState;
       ui.botThinking = true;
       render();
       setTimeout(() => {
-        if (!gameState || gameState.status !== 'playing') return;
-        const bot = gameState.players[1];
-        const gIdx = Math.floor(Math.random() * gameState.tokenGroups.length);
-        const tokens = [...gameState.tokenGroups[gIdx]];
-        gameState.tokenGroups[gIdx] = [randomToken(), randomToken(), randomToken()];
-
-        for (const t of tokens) {
-          const allKeys = Object.keys(bot.board);
-          const emptyValid = allKeys.filter(k => !bot.board[k].type && canPlaceToken(bot.board[k], t));
-          const anyValid = allKeys.filter(k => canPlaceToken(bot.board[k], t));
-          const candidates = emptyValid.length > 0 ? emptyValid : anyValid;
-          if (candidates.length > 0) {
-            const pickKey = candidates[Math.floor(Math.random() * candidates.length)];
-            applyTokenToCell(bot.board[pickKey], t);
-          }
-        }
-
-        if (bot.animals.length < 4 && gameState.availableCards.length > 0 && Math.random() < 0.5) {
-          const cIdx = Math.floor(Math.random() * gameState.availableCards.length);
-          const card = gameState.availableCards[cIdx];
-          bot.animals.push({ ...card, cubesPlaced: 0 });
-          if (gameState.cardDeck && gameState.cardDeck.length > 0) {
-            gameState.availableCards[cIdx] = gameState.cardDeck.shift();
-          } else {
-            gameState.availableCards.splice(cIdx, 1);
-          }
-        }
-
-        bot.score = calculateScore(bot, gameState.boardSide || 'A');
+        if (gameState !== G || G.status !== 'playing') return;
+        aiTurn(G, 1, 0);
         ui.botThinking = false;
         endTurn();
-      }, 950);
+      }, 600);
     }
 
     function flatHexPoints(cx, cy, r) {
@@ -958,32 +1249,27 @@
 
     function renderHexBoardSVG(board, activeCard = null, boardSide = 'A') {
       const coords = getBoardCoords(boardSide);
-      const R = 42;
+      const R = boardSide === 'B' ? 34 : 42;
       const H = Math.sqrt(3) * R;
       const dx = 1.5 * R;
       const padX = 52;
       const padY = 58;
       const minX = Math.min(...coords.map(([c]) => padX + c * dx - R));
-      const minY = Math.min(...coords.map(([c, r]) => padY + r * H + (c % 2 === 1 ? H / 2 : 0) - H / 2));
+      const minY = Math.min(...coords.map(([c, r]) => padY + r * H - H / 2));
       const maxX = Math.max(...coords.map(([c]) => padX + c * dx + R));
-      const maxY = Math.max(...coords.map(([c, r]) => padY + r * H + (c % 2 === 1 ? H / 2 : 0) + H / 2));
+      const maxY = Math.max(...coords.map(([c, r]) => padY + r * H + H / 2));
       const offsetX = padX - minX;
       const offsetY = padY - minY;
       const width = (maxX - minX) + padX * 2;
       const height = (maxY - minY) + padY * 2 + 24;
 
       // Sortowanie od góry do dołu (painter's algorithm), aby wyższe stosy nie były zasłaniane
-      const sortedCoords = [...coords].sort((a, b) => {
-        const ya = a[1] * H + (a[0] % 2 === 1 ? H / 2 : 0);
-        const yb = b[1] * H + (b[0] % 2 === 1 ? H / 2 : 0);
-        return ya - yb;
-      });
+      const sortedCoords = [...coords].sort((a, b) => a[1] - b[1]);
 
       let hexesMarkup = '';
       for (const [col, row] of sortedCoords) {
-        const isOdd = col % 2 === 1;
         const cx = padX + col * dx + offsetX;
-        const cy = padY + row * H + (isOdd ? H / 2 : 0) + offsetY;
+        const cy = padY + row * H + offsetY;
         const key = `${col}_${row}`;
         const cell = board[key] || { type: null, height: 0, stack: [], hasAnimal: false };
         const tInfo = cell.type ? TOKEN_TYPES[cell.type] : null;
@@ -1147,9 +1433,8 @@
           if (buildingCount > 0) {
             const byBase = cy - stackLift;
             const houses = buildingCount === 1
-              ? [{ x: cx, y: tyBaseOr(byBase), s: 1.08 }]
+              ? [{ x: cx, y: byBase - 9, s: 1.08 }]
               : [{ x: cx - 12, y: byBase - 2, s: 0.88 }, { x: cx + 11, y: byBase - 11, s: 0.98 }];
-            function tyBaseOr(v) { return v - 9; }
             for (const h of houses) {
               terrainMarkup += `
                 <g transform="translate(${h.x}, ${h.y + 14}) scale(${h.s}) translate(${-h.x}, ${-(h.y + 14)})">
@@ -1323,6 +1608,8 @@
     function render() {
       const appEl = document.getElementById('app');
 
+      if (ui.screen === 'lab') return renderLab(appEl);
+
       if (ui.screen === 'lobby') {
         appEl.innerHTML = `
           <div class="w-full max-w-md mx-auto mt-8 bg-[#1a2234] border border-slate-700/80 rounded-2xl p-6 shadow-2xl">
@@ -1352,7 +1639,7 @@
 
               <button id="btn-play-bot"
                 class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2">
-                <span>🐧</span> Graj z botem (Bot)
+                <span>🐧</span> Graj z botem
               </button>
 
               <button id="btn-create-room"
@@ -1368,6 +1655,7 @@
                   Dołącz
                 </button>
               </div>
+
               ${!ui.firebaseReady ? `
                 <p class="text-xs text-amber-400/90 text-center">Połączenie sieciowe offline (${ui.firebaseError || 'brak auth/firestore'}) — tryb lokalny.</p>
               ` : ''}
@@ -1529,11 +1817,11 @@
             <div class="flex flex-col gap-2 bg-[#1a2234]/70 border border-slate-700/70 rounded-xl p-2.5 lg:overflow-y-auto">
               <div>
                 <div class="text-xs font-semibold text-slate-300 mb-1.5">
-                  Twoje zwierzęta (${me.animals.length}/4)
+                  Twoje zwierzęta (${me.animals.length}/4) · Ukończone: ${(me.completedAnimals || []).length}
                 </div>
                 <div class="grid grid-cols-2 gap-1.5">
                   ${me.animals.length === 0
-                    ? `<div class="col-span-2 text-[11px] text-slate-500 bg-[#131926]/70 border border-slate-700/60 rounded-lg p-2 text-center">Brak kart. Weź kartę z puli niżej.</div>`
+                    ? `<div class="col-span-2 text-[11px] text-slate-500 bg-[#131926]/70 border border-slate-700/60 rounded-lg p-2 text-center">Brak aktywnych kart. Weź kartę z puli niżej.</div>`
                     : me.animals.map(card => {
                       const isSelected = ui.activeAnimalCardId === card.id;
                       const isComplete = (card.cubesPlaced || 0) >= (card.maxCubes || 2);
@@ -1556,15 +1844,24 @@
                       `;
                     }).join('')}
                 </div>
+                ${(me.completedAnimals || []).length > 0 ? `
+                  <div class="mt-1.5 flex flex-wrap gap-1">
+                    ${(me.completedAnimals || []).map(c => `
+                      <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-600/60 text-emerald-300 font-semibold">
+                        ✓ ${c.emoji} ${c.name} (+${c.points[1]})
+                      </span>
+                    `).join('')}
+                  </div>
+                ` : ''}
               </div>
 
               <div class="pt-2 border-t border-slate-700/70">
                 <div class="flex items-center justify-between mb-1.5">
-                  <span class="text-xs font-semibold text-slate-300">Zwierzęta rywala (${opp.name}, ${opp.animals.length}/4)</span>
+                  <span class="text-xs font-semibold text-slate-300">Zwierzęta rywala (${opp.name}, ${opp.animals.length}/4 · ✓ ${(opp.completedAnimals || []).length})</span>
                 </div>
                 <div class="grid grid-cols-2 gap-1.5">
                   ${opp.animals.length === 0
-                    ? `<div class="col-span-2 text-[11px] text-slate-500 bg-[#131926]/70 border border-slate-700/60 rounded-lg p-1.5 text-center">Rywal nie ma jeszcze kart.</div>`
+                    ? `<div class="col-span-2 text-[11px] text-slate-500 bg-[#131926]/70 border border-slate-700/60 rounded-lg p-1.5 text-center">Rywal nie ma aktywnych kart.</div>`
                     : opp.animals.map(card => `
                       <div class="text-left p-1.5 rounded-lg border border-slate-700/80 bg-[#131926]/90">
                         <div class="flex items-center justify-between text-[11px] font-bold text-slate-200">
@@ -1579,6 +1876,7 @@
               </div>
 
               <div class="pt-2 border-t border-slate-700/70">
+                <div class="flex items-center justify-between mb-1.5">
                   <span class="text-xs font-semibold text-slate-300">Karty zwierząt</span>
                   <span class="text-[10px] text-slate-400">Talia: ${(gameState.cardDeck || []).length}</span>
                 </div>
@@ -1642,7 +1940,7 @@
             showToast('Musisz najpierw dobrać jedną grupę żetonów w tej turze.', 'warn');
             return;
           }
-          if (gameState.placingTokens.length > 0) {
+          if (gameState.placingTokens.some(t => Object.values(gameState.players[gameState.turnIndex].board).some(c => canPlaceToken(c, t)))) {
             showToast('Najpierw połóż wszystkie wybrane żetony (3 sztuki).', 'warn');
             return;
           }

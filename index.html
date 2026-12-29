@@ -478,6 +478,7 @@
             await setDoc(ref, { payload: JSON.stringify(gameState), updatedAt: Date.now() });
           } catch (e) {
             console.warn('Błąd zapisu do Firestore:', e);
+            showToast('Błąd zapisu do Firestore: ' + (e?.code || e?.message || 'błąd'), 'warn');
           }
         } else {
           saveLocalRoom(ui.roomCode, gameState);
@@ -566,7 +567,16 @@
           const snap = await getDoc(ref);
           if (!snap.exists()) return showToast('Nie znaleziono pokoju o tym kodzie.', 'warn');
           const raw = snap.data();
-          const data = raw.payload ? JSON.parse(raw.payload) : raw;
+          let data = null;
+          try {
+            data = typeof raw?.payload === 'string' ? JSON.parse(raw.payload) : raw;
+          } catch (parseErr) {
+            console.warn('Błąd parsowania payload pokoju:', parseErr);
+            return showToast('Uszkodzone dane pokoju w chmurze.', 'warn');
+          }
+          if (!data || !Array.isArray(data.players) || !data.players[1]) {
+            return showToast('Niepoprawna struktura pokoju.', 'warn');
+          }
           data.players[1].name = ui.nameInput || 'Gracz 2';
           data.status = 'playing';
           await setDoc(ref, { payload: JSON.stringify(data), updatedAt: Date.now() });
@@ -632,7 +642,12 @@
       roomUnsubscribe = onSnapshot(ref, (snap) => {
         if (!snap.exists()) return;
         const raw = snap.data();
-        gameState = raw.payload ? JSON.parse(raw.payload) : raw;
+        try {
+          gameState = typeof raw?.payload === 'string' ? JSON.parse(raw.payload) : raw;
+        } catch (parseErr) {
+          console.warn('Błąd odczytu stanu pokoju:', parseErr);
+          return;
+        }
         render();
       }, (err) => {
         console.error('Błąd subskrypcji pokoju:', err);

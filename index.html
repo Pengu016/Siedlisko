@@ -541,6 +541,7 @@
         } catch (err) {
           console.warn('Błąd tworzenia pokoju w Firebase:', err);
           ui.firebaseError = err?.code || err?.message || 'Błąd zapisu';
+          showToast('Błąd Firebase: ' + ui.firebaseError, 'warn');
         }
       }
       ui.connectionType = 'local';

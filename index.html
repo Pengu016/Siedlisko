@@ -611,7 +611,7 @@
           ? authMod.signInWithCustomToken(auth, __initial_auth_token)
           : authMod.signInAnonymously(auth);
         const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Firebase auth timeout')), 3500)
+          setTimeout(() => reject(new Error('Firebase auth timeout')), 10000)
         );
         await Promise.race([authPromise, timeoutPromise]);
         currentUser = auth.currentUser;

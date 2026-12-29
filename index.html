@@ -709,6 +709,42 @@
       return Object.values(board).filter(c => !c.type).length <= 2;
     }
 
+    // ===== Podgląd plansz i kart po grze =====
+    function renderReview() {
+      document.getElementById('review-ui')?.remove();
+      if (ui.screen !== 'game' || gameState?.status !== 'finished') { ui.review = false; return; }
+      const box = document.createElement('div');
+      box.id = 'review-ui';
+      if (!ui.review) {
+        box.className = 'fixed bottom-3 left-1/2 -translate-x-1/2 z-40';
+        box.innerHTML = '<button data-open class="whitespace-nowrap rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 shadow-2xl cursor-pointer">Zobacz plansze i karty</button>';
+        document.body.appendChild(box);
+        box.querySelector('[data-open]').onclick = openReview;
+        return;
+      }
+      const side = gameState.boardSide || 'A', me = ui.mode === 'bot' ? 0 : ui.playerIndex;
+      const cardHtml = (card, board) => {
+        const t = getCardTheme(card), placed = card.cubesPlaced || 0;
+        const pts = !placed ? 0 : card.spirit ? spiritScore(board, card.id) : card.points[placed - 1];
+        return `<div class="rounded-lg border p-2 text-center" style="border-color:${t.border};background:${t.bg}"><div class="font-bold">${card.emoji} ${card.name}</div>${renderMiniPatternSVG(card.pattern)}<div>${placed}/${card.maxCubes} · <strong>${pts} pkt</strong></div>${card.spirit ? `<div class="text-[10px]">${card.rule}</div>` : ''}</div>`;
+      };
+      const section = (title, cards, board) => `<div class="mt-3 mb-1 font-bold">${title} (${cards.length})</div>${cards.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${cards.map(c => cardHtml(c, board)).join('')}</div>` : '<div class="text-slate-500">Brak</div>'}`;
+      const column = i => {
+        const p = gameState.players[i];
+        return `<div class="rounded-2xl border border-slate-700 bg-[#1a2234] p-3"><div class="text-base font-extrabold">${p.name}${i === me ? ' (Ty)' : ''}: <span class="text-amber-400">${p.score} pkt</span></div>${renderHexBoardSVG(p.board, null, side)}${section('Ukończone karty', p.completedAnimals || [], p.board)}${section('Nieukończone karty', p.animals || [], p.board)}</div>`;
+      };
+      box.className = 'fixed inset-0 z-50 overflow-auto bg-slate-950 p-3 text-xs text-slate-100';
+      box.innerHTML = `<div class="max-w-6xl mx-auto"><button data-back class="mb-3 rounded-lg bg-slate-700 px-4 py-2 font-bold cursor-pointer">← Wróć do wyników</button><div class="grid lg:grid-cols-2 gap-3 items-start">${column(me)}${column(1 - me)}</div></div>`;
+      document.body.appendChild(box);
+      box.querySelector('[data-back]').onclick = () => { ui.review = false; render(); showEndGameModal(); };
+    }
+
+    function openReview() {
+      ui.review = true;
+      document.getElementById('modal-container').classList.add('hidden');
+      render();
+    }
+
     function showEndGameModal() {
       const modal = document.getElementById('modal-container');
       if (!modal || !gameState) return;
@@ -744,12 +780,14 @@
                 </div>`;
             }).join('')}
           </div>
+          <button id="modal-review" type="button" class="w-full mb-2.5 py-2.5 rounded-xl border border-amber-500 text-amber-400 font-bold text-sm cursor-pointer">Zobacz plansze i karty</button>
           <div class="grid grid-cols-2 gap-2.5">
             <button id="modal-play-again" type="button" class="py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition cursor-pointer">Zagraj ponownie</button>
             <button id="modal-to-lobby" type="button" class="py-2.5 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold text-sm transition cursor-pointer">Wróć do lobby</button>
           </div>
         </div>`;
       modal.classList.remove('hidden');
+      document.getElementById('modal-review').onclick = openReview;
       document.getElementById('modal-play-again').onclick = () => {
         modal.classList.add('hidden');
         if (ui.mode === 'bot') startBotGame();
@@ -1315,6 +1353,7 @@
     function render() {
       renderMain();
       renderSpiritUI();
+      renderReview();
     }
 
     function renderMain() {

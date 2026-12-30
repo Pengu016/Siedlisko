@@ -157,8 +157,8 @@
     const LOCAL_ROOM_PREFIX = 'ostoja_local_room_';
 
     // ===== AI: głęboka sieć wartości =====
-    const KEY='ostoja_drl_v4', TYPES=['water','mountain','trunk','tree','field','building'];
-    const SIZES=[50,32,32,1], GAMMA=0.97;
+    const KEY='ostoja_drl_v5', TYPES=['water','mountain','trunk','tree','field','building'];
+    const SIZES=[57,32,32,1], GAMMA=0.97;
     function newBrain(){
       const L=SIZES.slice(1).map((o,l)=>({w:Array.from({length:o},()=>Array.from({length:SIZES[l]},()=>(Math.random()*2-1)/Math.sqrt(SIZES[l]))),b:Array(o).fill(0)}));
       L[2].w[0].fill(0);
@@ -234,6 +234,17 @@
       const r=card.pattern.map(t=>Math.min(1.3,(supply[t.type]/total)/(START[t.type]/120)));
       return 0.5+0.5*r.reduce((a,b)=>a+b,0)/r.length;
     }
+    // Karty, które mogą jeszcze wyjść: cała talia minus te na stole i u graczy (bez znajomości kolejności)
+    function unseenCards(G){
+      const held=G.players.flatMap(p=>[...p.animals,...p.completedAnimals]).map(c=>c.id);
+      const table=new Set((G.availableCards||[]).map(c=>c.id));
+      return ANIMAL_CARDS.filter(c=>!table.has(c.id)&&!held.some(id=>id.startsWith(c.id+'_'))).map(c=>({...c,cubesPlaced:0}));
+    }
+    // jak dobra karta może jeszcze trafić się tej planszy (średnia z 5 najlepszych)
+    function futureValue(p,unseen){
+      const best=unseen.map(c=>cardValue(p,c)).sort((a,b)=>b-a).slice(0,5);
+      return best.length?best.reduce((a,b)=>a+b,0)/best.length:0;
+    }
     function potential(p){
       let v=0;
       for(const [k,c] of Object.entries(p.board)){
@@ -266,6 +277,9 @@
       const oScore=calculateScore(o,G.boardSide);
       f.push(oScore/100,Object.values(o.board).filter(c=>!c.type).length/24,
         Math.max(0,...o.animals.map(a=>progress(o.board,a))),(calculateScore(p,G.boardSide)-oScore)/50);
+      const unseen=p.noDeck?[]:unseenCards(G);
+      for(const t of TYPES)f.push(unseen.filter(c=>c.pattern[0].type===t).length/8);
+      f.push(futureValue(p,unseen)/15);
       return f;
     }
     function placeAnimals(G,p){
@@ -320,11 +334,19 @@
       supply=countSupply(G);
       // karta jest tym cenniejsza, im bardziej przydałaby się też rywalowi
       const worth=(p,c)=>cardValue(p,c)+(me.blind?0:0.3*cardValue(opp,c));
+      const unseen=me.noDeck?[]:unseenCards(G);
+      // z dwiema kartami w ręku nie bierz słabej, jeśli w talii czeka dużo lepszych
+      const worthTaking=(p,c)=>{
+        if(p.animals.length<2||!unseen.length)return true;
+        const v=unseen.map(u=>cardValue(p,u)).sort((a,b)=>a-b);
+        return cardValue(p,c)>=v[Math.floor(v.length*0.6)];
+      };
       const takeBest=()=>{
         if(me.animals.length>=4||!G.availableCards.length)return false;
         const c=G.availableCards.reduce((a,b)=>worth(me,b)>worth(me,a)?b:a);
         // czwarte miejsce zostaje na naprawdę dobrą kartę
         if(me.animals.length===3&&progress(me.board,c)<0.6)return false;
+        if(!worthTaking(me,c))return false;
         takeCard(G,me,G.availableCards.indexOf(c));return true;
       };
       const took=takeBest();
@@ -341,13 +363,13 @@
       for(const c of cands){
         sim.players[i]=c.p;c.x=features(sim,i);
         // ręczna ocena + poprawka wyuczona przez sieć
-        c.q=(c.h-0.25*Math.max(0,...gain.filter(g=>g.idx!==c.idx).map(g=>g.v)))/10+value(brain.layers,c.x)+Math.random()*(explore?0.5:0.005);
+        c.q=(c.h+(c.p.animals.length<4?0.3*futureValue(c.p,unseen):0)-0.25*Math.max(0,...gain.filter(g=>g.idx!==c.idx).map(g=>g.v)))/10+value(brain.layers,c.x)+Math.random()*(explore?0.5:0.005);
       }
       const pick=cands.reduce((a,b)=>b.q>a.q?b:a);
       pick.p.score=calculateScore(pick.p,side);
       G.players[i]=pick.p; G.tokenGroups[pick.idx]=[];
       // karta po ruchu, jeśli przed ruchem nie było miejsca
-      if(!took&&G.availableCards.length&&pick.p.animals.length<3){const p=pick.p;const c=G.availableCards.reduce((a,b)=>worth(p,b)>worth(p,a)?b:a);takeCard(G,p,G.availableCards.indexOf(c));placeAnimals(G,p);p.score=calculateScore(p,side);}
+      if(!took&&G.availableCards.length&&pick.p.animals.length<3){const p=pick.p;const c=G.availableCards.reduce((a,b)=>worth(p,b)>worth(p,a)?b:a);if(worthTaking(p,c)){takeCard(G,p,G.availableCards.indexOf(c));placeAnimals(G,p);p.score=calculateScore(p,side);}}
       return {x:pick.x,score:G.players[i].score};
     }
     function refill(G){
@@ -570,7 +592,7 @@
         if (a.color === b.color) {
           const names = { blue: 'woda', gray: 'góry', green: 'drzewa', yellow: 'łąki', red: 'budynki' };
           dealSpirits(G);
-          G.spiritClash = `Obaj wybraliście kategorię „${names[a.color]}”. Nowe karty, wybierzcie jeszcze raz!`;
+          G.spiritClash = `Obaj wybraliście tę samą kategorię: „${names[a.color]}”. Losuję od nowa!`;
         } else {
           G.players.forEach(p => { chooseSpirit(p, p.spiritChoice); delete p.spiritChoice; });
           G.spiritPicker = -1;

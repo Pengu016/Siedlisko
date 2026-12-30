@@ -363,7 +363,7 @@
       for(const c of cands){
         sim.players[i]=c.p;c.x=features(sim,i);
         // ręczna ocena + poprawka wyuczona przez sieć
-        c.q=(c.h+(c.p.animals.length<4?0.3*futureValue(c.p,unseen):0)-0.25*Math.max(0,...gain.filter(g=>g.idx!==c.idx).map(g=>g.v)))/10+value(brain.layers,c.x)+Math.random()*(explore?0.5:0.005);
+        c.q=(c.h+(c.p.animals.length<4?0.3*futureValue(c.p,unseen):0)-0.25*Math.max(0,...gain.filter(g=>g.idx!==c.idx).map(g=>g.v)))/10+(me.noNet?0:value(brain.layers,c.x))+Math.random()*(explore?0.5:0.005);
       }
       const pick=cands.reduce((a,b)=>b.q>a.q?b:a);
       pick.p.score=calculateScore(pick.p,side);
@@ -383,7 +383,7 @@
       if(G.cardDeck.length)G.availableCards[idx]=G.cardDeck.shift();else G.availableCards.splice(idx,1);
     }
     function trainGame(){
-      const G=createInitialGameState('A','B',Math.random()<0.5?'A':'B'), seen=[[],[]];
+      const G=createInitialGameState('AI 1','AI 2',ui.boardSide||'A'), seen=[[],[]];
       for(let turn=0;turn<80;turn++){
         const i=turn%2, r=aiTurn(G,i,brain.eps,2);
         if(!r)break;
@@ -395,6 +395,8 @@
       seen.forEach((list,i)=>list.forEach(t=>replay.push({x:t.x,y:(sc[i]-t.score)/40+Math.sign(sc[i]-sc[1-i])*0.2})));
       replay=replay.slice(-6000);
       for(let k=0;k<300;k++){const t=replay[Math.floor(Math.random()*replay.length)];learn(t.x,t.y,0.003);}
+      const rec=records[G.boardSide];rec.games++;rec.history=[...rec.history,(sc[0]+sc[1])/2].slice(-100);saveRecords();
+      G.winnerName=null;recordGame(G,'Trening');
       brain.games++; brain.eps=Math.max(0.02,brain.eps*0.995);
       const gameBest=Math.max(sc[0],sc[1]);if(gameBest>(brain.bestScore||0))brain.bestScore=gameBest;brain.history=[...brain.history,(sc[0]+sc[1])/2].slice(-100);
     }
@@ -405,20 +407,37 @@
       render(); setTimeout(()=>trainLoop(left-1),0);
     }
     function renderLab(el){
-      const h=brain.history, avg=n=>n.length?(n.reduce((a,b)=>a+b,0)/n.length).toFixed(1):'–';
-      const btn=(id,t,c='bg-slate-700')=>`<button id="${id}" class="py-2.5 px-3 rounded-lg text-sm font-semibold text-white ${c}">${t}</button>`;
-      el.innerHTML=`<div class="w-full max-w-md mx-auto mt-6 bg-[#1a2234] border border-slate-700 rounded-2xl p-6 text-slate-200 flex flex-col gap-3">
+      const side=ui.boardSide||'A', r=records[side], h=r.history, avg=n=>n.length?(n.reduce((a,b)=>a+b,0)/n.length).toFixed(1):'–';
+      const btn=(id,t,c='bg-slate-700',off=false)=>`<button id="${id}" ${off?'disabled':''} class="py-2.5 px-3 rounded-lg text-sm font-semibold text-white cursor-pointer disabled:opacity-40 ${c}">${t}</button>`;
+      const stat=(label,value)=>`<div class="rounded-lg bg-[#131926] p-2 text-center"><div class="text-[11px] text-slate-400">${label}</div><div class="text-lg font-extrabold text-amber-400">${value}</div></div>`;
+      const title=t=>`<h2 class="mt-2 text-xs font-bold uppercase text-slate-400">${t}</h2>`;
+      el.innerHTML=`<div class="w-full max-w-md mx-auto mt-6 mb-6 bg-[#1a2234] border border-slate-700 rounded-2xl p-5 text-slate-200 flex flex-col gap-3">
         <h1 class="text-2xl font-bold text-white">Nauczanie AI</h1>
-        <p class="text-sm">Rozegrane partie treningowe: <b>${brain.games}</b><br>Rekord (najwyższy wynik): <b class="text-amber-400">${brain.bestScore||0} pkt</b><br>Średni wynik z ostatnich 20: <b>${avg(h.slice(-20))}</b><br>Losowe ruchy (eksploracja): <b>${Math.round(brain.eps*100)}%</b></p>
+        ${title('Mapa, na której grasz i trenujesz')}
+        <div class="grid grid-cols-2 gap-2">${Object.entries(MAPS).map(([k,v])=>btn('l-map-'+k,(k===side?'✓ ':'')+v,k===side?'bg-amber-600':'bg-slate-700',training)).join('')}</div>
+        <label class="flex items-center gap-2 text-sm cursor-pointer"><input id="l-spirits" type="checkbox" ${ui.useSpirits!==false?'checked':''} ${training||exam?.running?'disabled':''}> Z kartami duchów natury (gra i trening)</label>
+        <div class="grid grid-cols-3 gap-2">${stat('Partie treningowe',r.games)}${stat('Rekord',r.best?r.best.top+' pkt':'–')}${stat('Średnia z 20',avg(h.slice(-20)))}</div>
         <svg viewBox="0 0 100 40" preserveAspectRatio="none" class="w-full h-24 bg-[#131926] rounded"><polyline fill="none" stroke="#f59e0b" stroke-width=".7" points="${h.map((v,i)=>`${i},${40-Math.min(40,v/4)}`).join(' ')}"/></svg>
-        <div class="grid grid-cols-2 gap-2">
-          ${training?btn('l-stop','Zatrzymaj trening','bg-red-600 col-span-2'):btn('l-100','Trenuj 100 partii','bg-emerald-600')+btn('l-1000','Trenuj 1000 partii','bg-emerald-700')+btn('l-play','Zagraj przeciwko AI','bg-amber-600 col-span-2')+btn('l-save','Pobierz postęp')+btn('l-load','Wczytaj postęp')+btn('l-reset','Zacznij od zera')+btn('l-back','Wróć do lobby')}
-        </div><input id="l-file" type="file" accept=".json" class="hidden"></div>`;
+        ${title('Zapisane plansze')}
+        <div class="grid grid-cols-2 gap-2">${btn('l-best','🏆 Największy wynik','bg-indigo-600',!r.best)}${btn('l-lost','🕓 Ostatni trening','bg-rose-700',!r.last)}${btn('l-stats','📊 Statystyki AI','bg-sky-700 col-span-2')}</div>
+        ${title('Trening i gra')}
+        <div class="grid grid-cols-2 gap-2">${training?btn('l-stop','Zatrzymaj trening','bg-red-600 col-span-2'):btn('l-100','Trenuj 100 partii','bg-emerald-600')+btn('l-1000','Trenuj 1000 partii','bg-emerald-700')+btn('l-play','Zagraj przeciwko AI','bg-amber-600 col-span-2')}</div>
+        ${title('Czy AI się uczy?')}
+        ${training?'':btn('l-exam',exam?.running?'Przerwij sprawdzian':'🎯 Sprawdzian AI','bg-teal-700')}
+        <div class="rounded-lg bg-[#131926] p-2 text-center text-xs">${examText()}</div>
+        ${title(`Postęp AI · łącznie ${brain.games} partii · losowe ruchy ${Math.round(brain.eps*100)}%`)}
+        <div class="grid grid-cols-2 gap-2">${training?'':btn('l-save','Pobierz postęp')+btn('l-load','Wczytaj postęp')+btn('l-reset','Zacznij od zera')+btn('l-back','Wróć do lobby')}</div>
+        <input id="l-file" type="file" accept=".json" class="hidden"></div>`;
       const on=(id,f)=>{const b=document.getElementById(id);if(b)b.onclick=f;};
-      const start=n=>{training=true;render();setTimeout(()=>trainLoop(n),30);};
+      const start=n=>{if(exam)exam.running=false;training=true;render();setTimeout(()=>trainLoop(n),30);};
       on('l-stop',()=>{training=false;});
+      on('l-stats',()=>{ui.record='stats';render();});
+      on('l-exam',()=>{if(exam?.running)exam.running=false;else{exam={running:true,played:0,win:0,lose:0,a:0,b:0};setTimeout(examGame,50);}render();});
+      const sp=document.getElementById('l-spirits');if(sp)sp.onchange=()=>{ui.useSpirits=sp.checked;};
+      for(const k in MAPS)on('l-map-'+k,()=>{ui.boardSide=k;render();});
+      on('l-best',()=>{ui.record='best';render();}); on('l-lost',()=>{ui.record='last';render();});
       on('l-100',()=>start(100)); on('l-1000',()=>start(1000));
-      on('l-play',startBotGame); on('l-back',leaveToLobby);
+      on('l-play',()=>{if(exam)exam.running=false;startBotGame();}); on('l-back',()=>{if(exam)exam.running=false;leaveToLobby();});
       on('l-save',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(brain)],{type:'application/json'}));a.download=`ostoja-ai-${brain.games}-partii.json`;a.click();});
       on('l-load',()=>document.getElementById('l-file').click());
       on('l-reset',e=>{const b=e.target;if(b.dataset.sure){brain=newBrain();replay=[];target=null;saveBrain();render();}else{b.dataset.sure=1;b.textContent='Kliknij ponownie, by skasować';}});
@@ -847,6 +866,118 @@
     }
 
     // ===== Podgląd plansz i kart po grze =====
+    function boardColumn(p, label, side) {
+      const cardHtml = (card, board) => {
+        const t = getCardTheme(card), placed = card.cubesPlaced || 0;
+        const pts = !placed ? 0 : card.spirit ? spiritScore(board, card.id) : card.points[placed - 1];
+        return `<div class="rounded-lg border p-2 text-center" style="border-color:${t.border};background:${t.bg}"><div class="font-bold">${card.emoji} ${card.name}</div>${renderMiniPatternSVG(card.pattern)}<div>${placed}/${card.maxCubes} · <strong>${pts} pkt</strong></div>${card.spirit ? `<div class="text-[10px]">${card.rule}</div>` : ''}</div>`;
+      };
+      const section = (title, cards, board) => `<div class="mt-3 mb-1 font-bold">${title} (${cards.length})</div>${cards.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${cards.map(c => cardHtml(c, board)).join('')}</div>` : '<div class="text-slate-500">Brak</div>'}`;
+      const breakdown = p => {
+        const parts = [];
+        const total = calculateScore(p, side, parts);
+        return `<div class="rounded-lg bg-[#131926] px-3 py-2 mt-1">${parts.map(([name, v]) => `<div class="flex justify-between py-0.5"><span>${name}</span><strong>${v} pkt</strong></div>`).join('')}<div class="flex justify-between border-t border-slate-600 mt-1 pt-1 text-sm font-extrabold text-amber-400"><span>Razem</span><span>${total} pkt</span></div></div>`;
+      };
+      return `<div class="rounded-2xl border border-slate-700 bg-[#1a2234] p-3 text-xs text-slate-100"><div class="text-base font-extrabold">${label}: <span class="text-amber-400">${p.score} pkt</span></div>${renderHexBoardSVG(p.board, null, side)}${breakdown(p)}${section('Ukończone karty', p.completedAnimals || [], p.board)}${section('Nieukończone karty', p.animals || [], p.board)}</div>`;
+    }
+
+    // ===== Rekordy i ostatnia przegrana, osobno dla każdej mapy =====
+    const REC_KEY = 'ostoja_records_v1', MAPS = { A: 'Mapa A (rzeka)', B: 'Mapa B (wyspy)' };
+    function loadRecords() {
+      let r = {};
+      try { r = JSON.parse(localStorage.getItem(REC_KEY)) || {}; } catch (e) {}
+      for (const k in MAPS) {
+        r[k] = { games: 0, history: [], best: null, lost: null, stats: { n: 0, animals: {}, spirits: {}, parts: {} }, ...r[k] };
+        if (r[k].lost && r[k].lost.loser === undefined) r[k].lost = null;
+      }
+      return r;
+    }
+    let records = loadRecords();
+    const saveRecords = () => { try { localStorage.setItem(REC_KEY, JSON.stringify(records)); } catch (e) {} };
+
+    // mine: indeks Twojego gracza albo null dla treningu
+    function recordGame(G, source, mine = null) {
+      const side = G.boardSide || 'A', r = records[side], sc = G.players.map(p => p.score);
+      const ai = mine === null ? [0, 1] : [1 - mine];
+      const loser = sc[0] === sc[1] ? (G.winnerName === G.players[0].name ? 1 : G.winnerName === G.players[1].name ? 0 : null) : (sc[0] < sc[1] ? 0 : 1);
+      const snap = () => JSON.parse(JSON.stringify({ source, mine, loser, date: new Date().toLocaleString('pl-PL'), players: G.players.map(p => ({ name: p.name, score: p.score, board: p.board, animals: p.animals, completedAnimals: p.completedAnimals })) }));
+      const top = Math.max(...sc);
+      if (!r.best || top > r.best.top) r.best = { ...snap(), top };
+      if (mine === null) r.last = snap();
+      // statystyki wyborów i stylu AI
+      for (const i of ai) {
+        const p = G.players[i], st = r.stats, parts = [];
+        st.n++;
+        for (const card of [...p.completedAnimals, ...p.animals]) {
+          const list = card.spirit ? st.spirits : st.animals, placed = card.cubesPlaced || 0;
+          const e = list[card.name] || (list[card.name] = { emoji: card.emoji, n: 0, done: 0, pts: 0 });
+          e.n++;
+          if (placed >= card.maxCubes) e.done++;
+          if (placed) e.pts += card.spirit ? spiritScore(p.board, card.id) : card.points[placed - 1];
+        }
+        calculateScore(p, side, parts);
+        for (const [name, v] of parts) st.parts[name] = (st.parts[name] || 0) + v;
+      }
+      saveRecords();
+    }
+
+    function statsHtml(st) {
+      if (!st.n) return '<div class="text-slate-400">Brak danych. Rozegraj trening albo partię z botem.</div>';
+      const parts = Object.entries(st.parts).map(([k, v]) => [k, v / st.n]).sort((a, b) => b[1] - a[1]);
+      const max = Math.max(1, parts[0][1]), land = parts.find(p => p[0] !== 'Karty');
+      const bars = parts.map(([k, v]) => `<div class="flex items-center gap-2 py-0.5"><span class="w-20">${k}</span><div class="flex-1 rounded bg-slate-800"><div class="h-3 rounded bg-amber-500" style="width:${v / max * 100}%"></div></div><span class="w-14 text-right">${v.toFixed(1)} pkt</span></div>`).join('');
+      const table = (title, list) => `<h3 class="mt-4 mb-1 font-bold">${title}</h3>` + (Object.keys(list).length ? `<table class="w-full text-left"><tr class="text-slate-400"><th>Karta</th><th>Brał</th><th>Ukończył</th><th>Śr. pkt</th></tr>${Object.entries(list).sort((a, b) => b[1].n - a[1].n).map(([name, e]) => `<tr class="border-t border-slate-700"><td class="py-1">${e.emoji} ${name}</td><td>${e.n}× (${Math.round(e.n / st.n * 100)}%)</td><td>${Math.round(e.done / e.n * 100)}%</td><td>${(e.pts / e.n).toFixed(1)}</td></tr>`).join('')}</table>` : '<div class="text-slate-400">Brak</div>');
+      return `<div class="mb-2">Przeanalizowane plansze AI: <b>${st.n}</b>. Najwięcej z krajobrazu daje mu: <b class="text-amber-400">${land[0]}</b>.</div>${bars}${table('Karty duchów natury', st.spirits)}${table('Karty zwierząt', st.animals)}`;
+    }
+
+    // Sprawdzian: wytrenowana sieć przeciwko temu samemu botowi bez sieci
+    let exam = null;
+    function examGame() {
+      if (!exam?.running) return;
+      const G = createInitialGameState('A', 'B', ui.boardSide || 'A'), me = exam.played % 2;
+      G.players[1 - me].noNet = true;
+      for (let turn = 0; turn < 80; turn++) {
+        const i = turn % 2;
+        if (!aiTurn(G, i, 0, 3)) break;
+        refill(G);
+        if (i === 1 && (G.bagExhaustedEnd || G.players.some(p => isBoardFull(p.board)))) break;
+      }
+      const a = G.players[me].score, b = G.players[1 - me].score;
+      exam.played++; exam.a += a; exam.b += b;
+      if (a > b) exam.win++; else if (b > a) exam.lose++;
+      if (exam.played >= 20) exam.running = false;
+      render(); setTimeout(examGame, 30);
+    }
+    const examText = () => !exam?.played ? (exam?.running ? 'Gram pierwszą partię…' : '20 partii przeciwko botowi bez nauki. Trwa kilka minut.') :
+      `${exam.running ? 'Partia ' + exam.played + '/20 · ' : ''}Wygrane ${exam.win}, przegrane ${exam.lose} · średnio ${(exam.a / exam.played).toFixed(1)} : ${(exam.b / exam.played).toFixed(1)} pkt`;
+
+    function renderRecordView() {
+      document.getElementById('record-ui')?.remove();
+      const box = document.createElement('div');
+      box.id = 'record-ui';
+      if (ui.screen === 'game' && gameState) {
+        box.className = 'fixed bottom-2 left-2 z-30 rounded-lg border border-slate-600 bg-slate-900/90 px-2 py-1 text-[11px] font-bold text-slate-200 pointer-events-none';
+        box.textContent = MAPS[gameState.boardSide || 'A'];
+      } else if (ui.screen === 'lab' && ui.record) {
+        const side = ui.boardSide || 'A', snap = records[side][ui.record];
+        if (ui.record === 'stats') {
+          box.className = 'fixed inset-0 z-50 overflow-auto bg-slate-950 p-3 text-xs text-slate-100';
+          box.innerHTML = `<div class="max-w-xl mx-auto"><button data-back class="mb-3 rounded-lg bg-slate-700 px-4 py-2 text-sm font-bold cursor-pointer">← Wróć do menu AI</button><div class="mb-3 text-sm font-bold">Statystyki AI · ${MAPS[side]}</div>${statsHtml(records[side].stats)}</div>`;
+          document.body.appendChild(box);
+          box.querySelector('[data-back]').onclick = () => { ui.record = null; render(); };
+          return;
+        }
+        if (!snap) { ui.record = null; return; }
+        const first = snap.players[0].score >= snap.players[1].score ? 0 : 1;
+        const column = i => boardColumn(snap.players[i], snap.players[i].name + (i === snap.mine ? ' (Ty)' : ''), side);
+        box.className = 'fixed inset-0 z-50 overflow-auto bg-slate-950 p-3 text-slate-100';
+        box.innerHTML = `<div class="max-w-6xl mx-auto"><button data-back class="mb-3 rounded-lg bg-slate-700 px-4 py-2 text-sm font-bold cursor-pointer">← Wróć do menu AI</button><div class="mb-3 text-sm font-bold">${ui.record === 'best' ? 'Plansza z największym wynikiem' : 'Ostatnia skończona partia treningowa'} · ${MAPS[side]} · ${snap.source} · ${snap.date}</div><div class="grid lg:grid-cols-2 gap-3 items-start">${column(first)}${column(1 - first)}</div></div>`;
+      } else return;
+      document.body.appendChild(box);
+      const back = box.querySelector('[data-back]');
+      if (back) back.onclick = () => { ui.record = null; render(); };
+    }
+
     function renderReview() {
       document.getElementById('review-ui')?.remove();
       if (ui.screen !== 'game' || gameState?.status !== 'finished') { ui.review = false; return; }
@@ -860,21 +991,7 @@
         return;
       }
       const side = gameState.boardSide || 'A', me = ui.mode === 'bot' ? 0 : ui.playerIndex;
-      const cardHtml = (card, board) => {
-        const t = getCardTheme(card), placed = card.cubesPlaced || 0;
-        const pts = !placed ? 0 : card.spirit ? spiritScore(board, card.id) : card.points[placed - 1];
-        return `<div class="rounded-lg border p-2 text-center" style="border-color:${t.border};background:${t.bg}"><div class="font-bold">${card.emoji} ${card.name}</div>${renderMiniPatternSVG(card.pattern)}<div>${placed}/${card.maxCubes} · <strong>${pts} pkt</strong></div>${card.spirit ? `<div class="text-[10px]">${card.rule}</div>` : ''}</div>`;
-      };
-      const section = (title, cards, board) => `<div class="mt-3 mb-1 font-bold">${title} (${cards.length})</div>${cards.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${cards.map(c => cardHtml(c, board)).join('')}</div>` : '<div class="text-slate-500">Brak</div>'}`;
-      const breakdown = p => {
-        const parts = [];
-        const total = calculateScore(p, side, parts);
-        return `<div class="rounded-lg bg-[#131926] px-3 py-2 mt-1">${parts.map(([name, v]) => `<div class="flex justify-between py-0.5"><span>${name}</span><strong>${v} pkt</strong></div>`).join('')}<div class="flex justify-between border-t border-slate-600 mt-1 pt-1 text-sm font-extrabold text-amber-400"><span>Razem</span><span>${total} pkt</span></div></div>`;
-      };
-      const column = i => {
-        const p = gameState.players[i];
-        return `<div class="rounded-2xl border border-slate-700 bg-[#1a2234] p-3"><div class="text-base font-extrabold">${p.name}${i === me ? ' (Ty)' : ''}: <span class="text-amber-400">${p.score} pkt</span></div>${renderHexBoardSVG(p.board, null, side)}${breakdown(p)}${section('Ukończone karty', p.completedAnimals || [], p.board)}${section('Nieukończone karty', p.animals || [], p.board)}</div>`;
-      };
+      const column = i => boardColumn(gameState.players[i], gameState.players[i].name + (i === me ? ' (Ty)' : ''), side);
       box.className = 'fixed inset-0 z-50 overflow-auto bg-slate-950 p-3 text-xs text-slate-100';
       box.innerHTML = `<div class="max-w-6xl mx-auto"><button data-back class="mb-3 rounded-lg bg-slate-700 px-4 py-2 font-bold cursor-pointer">← Wróć do wyników</button><div class="grid lg:grid-cols-2 gap-3 items-start">${column(me)}${column(1 - me)}</div></div>`;
       document.body.appendChild(box);
@@ -1157,6 +1274,7 @@
           const c0 = countPlacedAnimals(p0), c1 = countPlacedAnimals(p1);
           gameState.winnerName = c0 === c1 ? 'Remis!' : (c0 > c1 ? p0.name : p1.name);
         }
+        recordGame(gameState, ui.mode === 'bot' ? 'Gra z botem' : 'Gra online', ui.mode === 'bot' ? 0 : ui.playerIndex);
         syncStateToServer(); showEndGameModal(); return;
       }
       gameState.turnIndex = gameState.turnIndex === 0 ? 1 : 0; syncStateToServer();
@@ -1496,6 +1614,7 @@
       renderMain();
       renderSpiritUI();
       renderReview();
+      renderRecordView();
     }
 
     function renderMain() {
